@@ -886,4 +886,16 @@ def set_log_pose(crew_id, island_name, pose_type="log"):
     )
     db.commit()
 
+# ── Full reset ────────────────────────────────────────────────────────────────
+
+def reset_all():
+    """Wipes all player/crew/battle progress. Leaves the world (hexes, islands) intact."""
+    db.executescript("""
+        DELETE FROM players;
+        DELETE FROM crews;
+        DELETE FROM battles;
+    """)
+    db.commit()
+
+
 init_db()  # runs on import, creates tables if they don't exist

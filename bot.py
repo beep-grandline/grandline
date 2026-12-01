@@ -1777,6 +1777,45 @@ async def admin_recalcmoves(interaction: discord.Interaction):
     )
 
 
+class ResetConfirmView(discord.ui.View):
+    def __init__(self, requester_id: int):
+        super().__init__(timeout=30)
+        self.requester_id = requester_id
+
+    @discord.ui.button(label="Reset Everything", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.requester_id:
+            await interaction.response.send_message("Only the person who ran this can confirm it.", ephemeral=True)
+            return
+        self.stop()
+        for child in self.children:
+            child.disabled = True
+        db.reset_all()
+        await interaction.response.edit_message(content="💥 Everything has been reset. All players, crews, and battles are gone.", view=self)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.requester_id:
+            await interaction.response.send_message("Only the person who ran this can cancel it.", ephemeral=True)
+            return
+        self.stop()
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(content="Reset cancelled.", view=self)
+
+
+@admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
+async def admin_reset(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        "⚠️ This will **permanently delete every player, crew, and battle**. Are you sure?",
+        view=ResetConfirmView(interaction.user.id),
+        ephemeral=True,
+    )
+
+
 @admin_group.command(name="help", description="List all admin commands")
 async def admin_help(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1787,6 +1826,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin rolepicker",   "Used only to refresh the rolepicker."),
         ("/admin recalcmoves",  "Recompute all player moves with the current keyword formula."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
+        ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
     for name, desc in commands_list:
