@@ -1792,6 +1792,8 @@ class ResetConfirmView(discord.ui.View):
             child.disabled = True
         await interaction.response.defer()
         for crew in db.get_all_crews():
+            if not crew["id"].isdigit():
+                continue  # not a real Discord role (e.g. "battleship:<officer_id>")
             role = interaction.guild.get_role(int(crew["id"]))
             if role:
                 await role.delete()
