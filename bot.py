@@ -1791,14 +1791,33 @@ class ResetConfirmView(discord.ui.View):
         for child in self.children:
             child.disabled = True
         await interaction.response.defer()
+
+        deleted, failed = [], []
         for crew in db.get_all_crews():
             if not crew["id"].isdigit():
                 continue  # not a real Discord role (e.g. "battleship:<officer_id>")
             role = interaction.guild.get_role(int(crew["id"]))
-            if role:
+            if not role:
+                continue
+            try:
                 await role.delete()
+                deleted.append(role.name)
+            except discord.Forbidden:
+                failed.append(f"{role.name} (missing permission or role is above the bot's own role)")
+            except discord.HTTPException as e:
+                failed.append(f"{role.name} ({e})")
+
         db.reset_all()
-        await interaction.edit_original_response(content="💥 Everything has been reset. All players, crews, and battles are gone.", view=self)
+
+        lines = ["💥 Everything has been reset. All players, crews, and battles are gone."]
+        lines.append(f"Deleted {len(deleted)} crew role(s)." if deleted else "No crew roles found to delete.")
+        if failed:
+            lines.append("⚠️ Failed to delete: " + ", ".join(failed))
+        await interaction.edit_original_response(content="\n".join(lines), view=self)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item):
+        await interaction.followup.send(f"Reset hit an error: `{error}`", ephemeral=True)
+        raise error
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
