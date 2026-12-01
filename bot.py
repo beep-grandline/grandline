@@ -1795,8 +1795,12 @@ class ResetConfirmView(discord.ui.View):
             role = interaction.guild.get_role(int(crew["id"]))
             if role:
                 await role.delete()
+        for rname in ALLEGIANCE_ROLES + JOB_ROLES:
+            role = discord.utils.get(interaction.guild.roles, name=rname)
+            if role:
+                await role.delete()
         db.reset_all()
-        await interaction.edit_original_response(content="💥 Everything has been reset. All players, crews, battles, and crew roles are gone.", view=self)
+        await interaction.edit_original_response(content="💥 Everything has been reset. All players, crews, battles, crew roles, and allegiance/job roles are gone.", view=self)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
