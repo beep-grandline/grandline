@@ -1807,12 +1807,27 @@ class ResetConfirmView(discord.ui.View):
             except discord.HTTPException as e:
                 failed.append(f"{role.name} ({e})")
 
+        stripped = []
+        for rname in ALLEGIANCE_ROLES + JOB_ROLES:
+            role = discord.utils.get(interaction.guild.roles, name=rname)
+            if not role:
+                continue
+            members = list(role.members)
+            for member in members:
+                try:
+                    await member.remove_roles(role)
+                except discord.HTTPException as e:
+                    failed.append(f"{rname} on {member.display_name} ({e})")
+            if members:
+                stripped.append(f"{rname} ({len(members)})")
+
         db.reset_all()
 
         lines = ["💥 Everything has been reset. All players, crews, and battles are gone."]
         lines.append(f"Deleted {len(deleted)} crew role(s)." if deleted else "No crew roles found to delete.")
+        lines.append("Stripped: " + ", ".join(stripped) if stripped else "No allegiance/job roles to strip.")
         if failed:
-            lines.append("⚠️ Failed to delete: " + ", ".join(failed))
+            lines.append("⚠️ Failed: " + ", ".join(failed))
         await interaction.edit_original_response(content="\n".join(lines), view=self)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, item):
