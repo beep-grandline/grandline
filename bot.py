@@ -1790,8 +1790,13 @@ class ResetConfirmView(discord.ui.View):
         self.stop()
         for child in self.children:
             child.disabled = True
+        await interaction.response.defer()
+        for crew in db.get_all_crews():
+            role = interaction.guild.get_role(int(crew["id"]))
+            if role:
+                await role.delete()
         db.reset_all()
-        await interaction.response.edit_message(content="💥 Everything has been reset. All players, crews, and battles are gone.", view=self)
+        await interaction.edit_original_response(content="💥 Everything has been reset. All players, crews, battles, and crew roles are gone.", view=self)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
