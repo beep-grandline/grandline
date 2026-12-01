@@ -22,6 +22,7 @@ load_dotenv()
 # Create bot instance
 intents = discord.Intents.default()
 intents.message_content = True
+intents.members = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 # Import commands
@@ -1807,19 +1808,25 @@ class ResetConfirmView(discord.ui.View):
             except discord.HTTPException as e:
                 failed.append(f"{role.name} ({e})")
 
-        stripped = []
+        strip_roles = {}
         for rname in ALLEGIANCE_ROLES + JOB_ROLES:
             role = discord.utils.get(interaction.guild.roles, name=rname)
-            if not role:
+            if role:
+                strip_roles[rname] = role
+
+        counts = {rname: 0 for rname in strip_roles}
+        async for member in interaction.guild.fetch_members(limit=None):
+            to_remove = [role for rname, role in strip_roles.items() if role in member.roles]
+            if not to_remove:
                 continue
-            members = list(role.members)
-            for member in members:
-                try:
-                    await member.remove_roles(role)
-                except discord.HTTPException as e:
-                    failed.append(f"{rname} on {member.display_name} ({e})")
-            if members:
-                stripped.append(f"{rname} ({len(members)})")
+            try:
+                await member.remove_roles(*to_remove)
+                for role in to_remove:
+                    counts[role.name] += 1
+            except discord.HTTPException as e:
+                failed.append(f"{', '.join(r.name for r in to_remove)} on {member.display_name} ({e})")
+
+        stripped = [f"{rname} ({n})" for rname, n in counts.items() if n]
 
         db.reset_all()
 
