@@ -457,7 +457,11 @@ class BattleView(discord.ui.View):
             return
         moves = state["fighters"][side]["moves"]
         if not moves:
-            await interaction.response.send_message("You have no moves!", ephemeral=True)
+            await interaction.response.send_message(
+                "You attack with... nothing." + ("" if self.fighter_b_id.startswith("npc:") else " Waiting for your opponent..."),
+                ephemeral=True
+            )
+            await self._submit_action(interaction, side, ["attack", battle_logic.FLAIL_MOVE])
             return
         view = MoveSelectView(moves, self.battle_id, self.channel_id, side, self.fighter_a_id, self.fighter_b_id)
         await interaction.response.send_message(
@@ -574,14 +578,6 @@ class ChallengeView(discord.ui.View):
             if p["captured_by"]:
                 await interaction.response.edit_message(
                     content=f"{mention} is under arrest and cannot fight.",
-                    embed=None, view=None,
-                )
-                return
-
-        for pid, mention in [(cid, self.challenger.mention), (tid, self.target.mention)]:
-            if not db.get_player_moves(pid):
-                await interaction.response.edit_message(
-                    content=f"{mention} has no moves in their kit yet — use `/kit add` first.",
                     embed=None, view=None,
                 )
                 return
@@ -766,12 +762,6 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
     npc_row = get_npc_by_id(npc_id)
     if not npc_row:
         await interaction.response.send_message("NPC not found.", ephemeral=True)
-        return
-
-    if not db.get_player_moves(uid):
-        await interaction.response.send_message(
-            "You have no moves in your kit yet — use `/kit add` first.", ephemeral=True
-        )
         return
 
     a_data     = _build_fighter_data(player, interaction.user)

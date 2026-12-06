@@ -245,6 +245,14 @@ def _effectiveness_label(e_mod, p_mod):
     if combined <= 0.5:  return "→ Not very effective..."
     return ""
 
+# Placeholder "move" submitted by fighters with an empty kit. Always does nothing.
+FLAIL_MOVE = "__flail__"
+FLAIL_LINES = [
+    "{name} throws a flimsy punch!",
+    "{name} tries to kick, but fails spectacularly.",
+    "{name} hasn't trained yet, womp womp.",
+]
+
 def _find_move(fighter, move_name):
     for m in fighter.get("moves", []):
         if m["name"].lower() == move_name.lower():
@@ -330,6 +338,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
     lines = []
 
     if action == "attack":
+        if move_name == FLAIL_MOVE:
+            actor.pop("charging", None)
+            lines.append(random.choice(FLAIL_LINES).format(name=actor["name"]))
+            return lines
+
         move = _find_move(actor, move_name) if move_name else None
         if not move:
             lines.append(f"{actor['name']} tried to use an unknown move!")
