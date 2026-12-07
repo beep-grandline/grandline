@@ -771,7 +771,7 @@ def hp_bar(hp, max_hp, width=12):
 def status_block(state):
     """
     Returns a list of two strings, one per fighter, for embedding in Discord.
-    e.g. "Luffy        [████████░░░░] 213/320 HP"
+    e.g. "[████████░░░░] 213/320 HP   Luffy"
     """
     lines = []
     for side in ("a", "b"):
@@ -780,7 +780,8 @@ def status_block(state):
         bar    = hp_bar(f["hp"], f["max_hp"])
         burned = any(e["type"] == "burn" for e in f.get("status_effects", []))
         suffix = " 🔥" if burned else ""
-        lines.append(f"`{name:<12} [{bar}] {f['hp']}/{f['max_hp']} HP`{suffix}")
+        hp_txt = f"{f['hp']}/{f['max_hp']} HP"
+        lines.append(f"`[{bar}] {hp_txt:<12} {name}`{suffix}")
     return lines
 
 
