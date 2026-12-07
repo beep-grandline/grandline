@@ -36,6 +36,8 @@ bot.tree.add_command(battle_cmd)
 bot.tree.add_command(forfeit_cmd)
 from profile_commands import profile_group
 bot.tree.add_command(profile_group)
+from imu_commands import imu_group
+bot.tree.add_command(imu_group)
 from inventory_commands import inventory_cmd, eat_cmd
 bot.tree.add_command(inventory_cmd)
 bot.tree.add_command(eat_cmd)
