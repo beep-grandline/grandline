@@ -18,6 +18,19 @@ COUNTER_ATK_FRACTION = 0.15
 #                      dampening (a 8× atk advantage becomes ~2.8×, not 8×).
 DAMAGE_SCALE     = 1.0
 CRIT_MULT        = 2.0   # damage multiplier on a critical hit
+SUPER_CRIT_MULT  = 3.0   # damage multiplier on a super critical hit
+CRIT_CHANCE      = 1 / 15
+SUPER_CRIT_CHANCE = 1 / 30
+CRIT_MULTS = {0: 1.0, 1: CRIT_MULT, 2: SUPER_CRIT_MULT}
+
+def _roll_crit():
+    """0 = normal, 1 = critical, 2 = super critical."""
+    r = random.random()
+    if r < SUPER_CRIT_CHANCE:
+        return 2
+    if r < SUPER_CRIT_CHANCE + CRIT_CHANCE:
+        return 1
+    return 0
 ATK_DEF_EXPONENT = 0.5
 
 # ── Pool-stat move model ──────────────────────────────────────────────────────
@@ -196,7 +209,7 @@ def _roll_escape(escaper, pursuer):
 
 # ── Damage calculation ────────────────────────────────────────────────────────
 
-def _calculate_damage(attacker, defender, move, is_blocking=False):
+def _calculate_damage(attacker, defender, move, is_blocking=False, allow_crit=True):
     attack_type = move.get("attack_type", "blunt")
 
     base_acc      = _move_hit_pct(move.get("accuracy", 3))
@@ -210,9 +223,8 @@ def _calculate_damage(attacker, defender, move, is_blocking=False):
     base  = MOVE_DMG_BASE * _move_dmg_mult(move.get("power", 3)) * (ratio ** ATK_DEF_EXPONENT) * DAMAGE_SCALE
     base *= random.uniform(0.85, 1.15)
 
-    crit = random.random() < 0.0625
-    if crit:
-        base *= CRIT_MULT
+    crit = _roll_crit() if allow_crit else 0
+    base *= CRIT_MULTS[crit]
 
     hot           = move.get("hot", False)
     move_element  = move.get("element", _eff_type1(attacker))
@@ -419,7 +431,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             if not hit:
                 lines.append("→ Missed!")
             else:
-                if crit:
+                if crit == 2:
+                    lines.append("→ **SUPER CRITICAL HIT!**")
+                elif crit == 1:
                     lines.append("→ Critical hit!")
                 if not (dmg == 0 and is_blocking):  # skip label when block fully negates
                     label = _effectiveness_label(e_mod, p_mod)
@@ -504,7 +518,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             landed = hit_count + blocked_full
 
             # Crit chance once for the sequence (treat barrage as one attack).
-            got_crit = random.random() < 0.0625
+            got_crit = _roll_crit()
 
             # Single damage roll for the whole sequence, scaled by connect ratio.
             # This avoids the max(1,...) floor inflating every individual sub-hit.
@@ -514,12 +528,14 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 seq_move = dict(move)
                 seq_move["power"] = move["power"] * scale * connect_ratio
                 dmg, did_hit, _, e_mod, p_mod = _calculate_damage(
-                    actor, target, seq_move, is_blocking=False
+                    actor, target, seq_move, is_blocking=False, allow_crit=False
                 )
                 if did_hit:
-                    total_dmg = round(dmg * CRIT_MULT) if got_crit else dmg
+                    total_dmg = round(dmg * CRIT_MULTS[got_crit])
 
-            if got_crit and hit_count > 0:
+            if got_crit == 2 and hit_count > 0:
+                lines.append("→ **SUPER CRITICAL HIT in the barrage!**")
+            elif got_crit == 1 and hit_count > 0:
                 lines.append("→ Critical hit in the barrage!")
 
             if total_dmg == 0 and not any_blocked:
