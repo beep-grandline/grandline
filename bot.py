@@ -119,11 +119,19 @@ async def on_ready():
     bot.add_view(JobPicker())
     bot.add_view(WeaponPicker())
     bot.add_view(FruitPicker())
+    print(f"Logged in as {bot.user}")
+
+
+# Runs once per process, before the gateway connects, so new commands appear
+# immediately instead of waiting on on_ready's startup work (or re-syncing on
+# every reconnect).
+async def _sync_commands():
     bot.tree.clear_commands(guild=None)
     await bot.tree.sync()
     synced = await bot.tree.sync(guild=MY_GUILD)
     print(f"Synced {len(synced)} commands: {[c.name for c in synced]}")
-    print(f"Logged in as {bot.user}")
+
+bot.setup_hook = _sync_commands
 
 
 _MUSIC_WORDS = {"crescendo", "diminuendo", "presto", "allegro", "yohohoho"}
