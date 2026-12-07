@@ -75,3 +75,22 @@ async def imu_summon(interaction: discord.Interaction, target: discord.Member):
     await target.add_roles(role)
     await _throne_send(interaction.channel, f"# {target.mention} has been summoned to the Throne Room")
     await interaction.followup.send(f"Summoned {target.mention}.", ephemeral=True)
+
+
+@imu_group.command(name="wipe", description="Remove a user from the Throne Room")
+@discord.app_commands.describe(target="Who to send away")
+async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
+    if not _is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+
+    role = discord.utils.get(interaction.guild.roles, name=SUMMONED_ROLE)
+    if not role:
+        await interaction.response.send_message(f"No role named **{SUMMONED_ROLE}** exists.", ephemeral=True)
+        return
+    if role not in target.roles:
+        await interaction.response.send_message(f"{target.display_name} isn't summoned.", ephemeral=True)
+        return
+
+    await target.remove_roles(role)
+    await interaction.response.send_message(f"Wiped {target.mention}.", ephemeral=True)
