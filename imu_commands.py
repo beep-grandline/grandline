@@ -26,43 +26,23 @@ def _black_png(size: int = 128) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
 
 
-_hook_cache: dict[int, discord.Webhook] = {}
-
-
 async def _throne_webhook(channel: discord.TextChannel) -> discord.Webhook:
-    """One reusable webhook per channel; name and avatar are overridden per message."""
-    if channel.id in _hook_cache:
-        return _hook_cache[channel.id]
     for hook in await channel.webhooks():
         if hook.name == THRONE_HOOK and hook.user and hook.user.id == channel.guild.me.id:
-            break
-    else:
-        hook = await channel.create_webhook(name=THRONE_HOOK, avatar=_black_png())
-    _hook_cache[channel.id] = hook
-    return hook
-
-
-async def _hook_send(channel, content: str, names, avatar_url=discord.utils.MISSING, **kwargs):
-    """Posts through the channel's webhook, trying each display name until Discord accepts one.
-    Threads post through their parent's webhook."""
-    is_thread = isinstance(channel, discord.Thread)
-    hook      = await _throne_webhook(channel.parent if is_thread else channel)
-    thread    = channel if is_thread else discord.utils.MISSING
-    for name in names:
-        try:
-            return await hook.send(content, username=name, avatar_url=avatar_url, thread=thread, **kwargs)
-        except discord.NotFound:
-            # webhook was deleted by hand; forget it and rebuild once
-            _hook_cache.pop(hook.channel_id, None)
-            return await _hook_send(channel, content, names, avatar_url, **kwargs)
-        except discord.HTTPException:
-            continue
-    raise RuntimeError("Discord rejected every display name tried.")
+            return hook
+    return await channel.create_webhook(name=THRONE_HOOK, avatar=_black_png())
 
 
 async def _throne_send(channel, content: str):
-    """Posts as the nameless black figure."""
-    return await _hook_send(channel, content, BLANK_NAMES + (".",))
+    """Posts as the nameless black figure. Threads post through their parent's webhook."""
+    thread = channel if isinstance(channel, discord.Thread) else discord.utils.MISSING
+    hook   = await _throne_webhook(channel.parent if isinstance(channel, discord.Thread) else channel)
+    for name in BLANK_NAMES:
+        try:
+            return await hook.send(content, username=name, thread=thread)
+        except discord.HTTPException:
+            continue
+    return await hook.send(content, username=".", thread=thread)
 
 
 def _is_admin(interaction: discord.Interaction) -> bool:
@@ -114,25 +94,3 @@ async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
 
     await target.remove_roles(role)
     await interaction.response.send_message(f"Wiped {target.mention}.", ephemeral=True)
-
-
-@imu_group.command(name="possess", description="Speak through someone else")
-@discord.app_commands.describe(target="Who to speak through", message="What they say")
-async def imu_possess(interaction: discord.Interaction, target: discord.Member, message: str):
-    if not _is_admin(interaction):
-        await interaction.response.send_message("No permission.", ephemeral=True)
-        return
-
-    await interaction.response.defer(ephemeral=True)
-    try:
-        await _hook_send(
-            interaction.channel,
-            message,
-            (f"👁 {target.display_name}"[:80], f"👁 {target.name}"[:80]),
-            avatar_url=target.display_avatar.url,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
-    except RuntimeError:
-        await interaction.followup.send(f"Discord wouldn't accept {target.display_name}'s name for a webhook.", ephemeral=True)
-        return
-    await interaction.followup.send(f"Spoke through {target.mention}.", ephemeral=True)

@@ -119,19 +119,11 @@ async def on_ready():
     bot.add_view(JobPicker())
     bot.add_view(WeaponPicker())
     bot.add_view(FruitPicker())
-    print(f"Logged in as {bot.user}")
-
-
-# Runs once per process, before the gateway connects, so new commands appear
-# immediately instead of waiting on on_ready's startup work (or re-syncing on
-# every reconnect).
-async def _sync_commands():
     bot.tree.clear_commands(guild=None)
     await bot.tree.sync()
     synced = await bot.tree.sync(guild=MY_GUILD)
     print(f"Synced {len(synced)} commands: {[c.name for c in synced]}")
-
-bot.setup_hook = _sync_commands
+    print(f"Logged in as {bot.user}")
 
 
 _MUSIC_WORDS = {"crescendo", "diminuendo", "presto", "allegro", "yohohoho"}
@@ -581,14 +573,6 @@ async def purse_cmd(interaction: discord.Interaction):
         await interaction.response.send_message("You are broke.", ephemeral=True)
     else:
         await interaction.response.send_message(f"You have ฿**{berry}**.", ephemeral=True)
-
-
-@bot.tree.command(name="test", description="Admin test command", guild=MY_GUILD)
-async def test_cmd(interaction: discord.Interaction):
-    if not is_admin(interaction):
-        await interaction.response.send_message("No permission.", ephemeral=True)
-        return
-    await interaction.response.send_message("helloworld")
 
 
 @bot.tree.command(name="stats", description="Check your battle stats", guild=MY_GUILD)
