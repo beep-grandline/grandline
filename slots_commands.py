@@ -13,17 +13,17 @@ SYMBOLS = ["🍒", *FRUITS, "🔔", "⚓", "7️⃣", "👑"]
 NAMES = {"🍒": "Cherries", "🍋": "Lemons", "🍊": "Oranges", "🍇": "Grapes", "🍉": "Watermelons",
          "🔔": "Bells", "⚓": "Anchors", "7️⃣": "Sevens", "👑": "Crowns"}
 
-# (outcome, chance %, multiplier). "nothing" gets the remaining 40%. Return rate ~94.9%.
+# (outcome, chance %, multiplier). Chances total 100. Return rate ~94.8%.
 OUTCOMES = [
     ("crown",       0.2,  50),
     ("seven",       0.5,  20),
-    ("anchor",      1,    10),
-    ("bell",        2,    5),
-    ("fruit",       5,    3),
-    ("cherry3",     3,    2),
-    ("pair",        28,   1.1),
-    ("one_cherry",  20.3, 0.15),
-    ("nothing",     40,   0),
+    ("anchor",      1,    6),
+    ("bell",        2,    3),
+    ("fruit",       5,    2),
+    ("cherry3",     3,    1.5),
+    ("pair",        30,   1.1),
+    ("one_cherry",  38.3, 0.4),
+    ("nothing",     20,   0),
 ]
 
 
