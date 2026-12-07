@@ -245,6 +245,10 @@ async def on_message(message: discord.Message):
         return
     if message.guild and random.random() < PLARP_CHANCE:
         asyncio.create_task(_maybe_award_plarp(message))
+    lowered = message.content.lower()
+    if message.guild and ("deeznuts" in lowered or "deez nuts" in lowered) \
+            and any(r.name == "Dictator" for r in message.author.roles):
+        await message.reply("heh... good one lord slimu...")
     words = set(message.content.lower().split())
     if words & _MUSIC_WORDS:
         await message.channel.send("🎵")
@@ -569,12 +573,6 @@ async def purse_cmd(interaction: discord.Interaction):
         await interaction.response.send_message("You are broke.", ephemeral=True)
     else:
         await interaction.response.send_message(f"You have ฿**{berry}**.", ephemeral=True)
-
-
-@bot.tree.command(name="deeznuts", description="deez nuts", guild=MY_GUILD)
-async def deeznuts_cmd(interaction: discord.Interaction):
-    if any(r.name == "Dictator" for r in interaction.user.roles):
-        await interaction.response.send_message("heh... good one lord slimu...")
 
 
 @bot.tree.command(name="stats", description="Check your battle stats", guild=MY_GUILD)
