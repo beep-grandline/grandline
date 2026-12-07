@@ -57,15 +57,17 @@ def _spin():
     return random.sample(plain, 3), "Nothing.", mult
 
 
-def _embed(reels, message, old_pot, new_pot):
+def _embed(reels, message, old_pot, new_pot, bet, spin):
     lines = [f"# {' | '.join(reels)}", message, f"Pot: ฿{old_pot:,} → ฿{new_pot:,}"]
-    return discord.Embed(description="\n".join(lines), color=discord.Color.gold())
+    embed = discord.Embed(description="\n".join(lines), color=discord.Color.gold())
+    return embed.set_footer(text=f"Bet ฿{bet:,} · Spin {spin}")
 
 
 class SlotsView(discord.ui.View):
-    def __init__(self, uid: str, pot: int):
+    def __init__(self, uid: str, pot: int, bet: int):
         super().__init__(timeout=300)
-        self.uid, self.pot = uid, pot
+        self.uid, self.pot, self.bet = uid, pot, bet
+        self.spin = 1
         self.done = False
         self.message = None
 
@@ -85,12 +87,13 @@ class SlotsView(discord.ui.View):
     async def ride(self, interaction: discord.Interaction, button: discord.ui.Button):
         reels, message, mult = _spin()
         old_pot, self.pot = self.pot, round(self.pot * mult)
+        self.spin += 1
         if self.pot == 0:
             self.done = True
             self.stop()
-            await interaction.response.edit_message(embed=_embed(reels, message, old_pot, 0), view=None)
+            await interaction.response.edit_message(embed=_embed(reels, message, old_pot, 0, self.bet, self.spin), view=None)
             return
-        await interaction.response.edit_message(embed=_embed(reels, message, old_pot, self.pot), view=self)
+        await interaction.response.edit_message(embed=_embed(reels, message, old_pot, self.pot, self.bet, self.spin), view=self)
 
     @discord.ui.button(label="Cash out", emoji="💰", style=discord.ButtonStyle.secondary)
     async def cash_out(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -122,10 +125,10 @@ async def slots_cmd(interaction: discord.Interaction, bet: int):
 
     reels, message, mult = _spin()
     pot = round(bet * mult)
-    embed = _embed(reels, message, bet, pot)
+    embed = _embed(reels, message, bet, pot, bet, 1)
     if pot == 0:
         await interaction.response.send_message(interaction.user.mention, embed=embed)
         return
-    view = SlotsView(uid, pot)
+    view = SlotsView(uid, pot, bet)
     await interaction.response.send_message(interaction.user.mention, embed=embed, view=view)
     view.message = await interaction.original_response()
