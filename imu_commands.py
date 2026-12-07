@@ -26,14 +26,6 @@ def _black_png(size: int = 128) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
 
 
-def _throne_room(guild: discord.Guild, role: discord.Role):
-    """The channel that explicitly grants the SUMMONED role View Channel."""
-    for channel in guild.text_channels:
-        if channel.overwrites_for(role).view_channel:
-            return channel
-    return None
-
-
 async def _throne_webhook(channel: discord.TextChannel) -> discord.Webhook:
     for hook in await channel.webhooks():
         if hook.name == THRONE_HOOK and hook.user and hook.user.id == channel.guild.me.id:
@@ -41,15 +33,16 @@ async def _throne_webhook(channel: discord.TextChannel) -> discord.Webhook:
     return await channel.create_webhook(name=THRONE_HOOK, avatar=_black_png())
 
 
-async def _throne_send(channel: discord.TextChannel, content: str):
-    """Posts as the nameless black figure."""
-    hook = await _throne_webhook(channel)
+async def _throne_send(channel, content: str):
+    """Posts as the nameless black figure. Threads post through their parent's webhook."""
+    thread = channel if isinstance(channel, discord.Thread) else discord.utils.MISSING
+    hook   = await _throne_webhook(channel.parent if isinstance(channel, discord.Thread) else channel)
     for name in BLANK_NAMES:
         try:
-            return await hook.send(content, username=name)
+            return await hook.send(content, username=name, thread=thread)
         except discord.HTTPException:
             continue
-    return await hook.send(content, username=".")
+    return await hook.send(content, username=".", thread=thread)
 
 
 def _is_admin(interaction: discord.Interaction) -> bool:
@@ -80,15 +73,5 @@ async def imu_summon(interaction: discord.Interaction, target: discord.Member):
 
     await interaction.response.defer(ephemeral=True)
     await target.add_roles(role)
-
-    room = _throne_room(interaction.guild, role)
-    if not room:
-        await interaction.followup.send(
-            f"Gave {target.mention} the role, but couldn't find a channel that grants "
-            f"**{SUMMONED_ROLE}** View Channel, so nothing was announced.",
-            ephemeral=True,
-        )
-        return
-
-    await _throne_send(room, f"# {target.mention} has been summoned to the Throne Room")
-    await interaction.followup.send(f"Summoned {target.mention} to {room.mention}.", ephemeral=True)
+    await _throne_send(interaction.channel, f"# {target.mention} has been summoned to the Throne Room")
+    await interaction.followup.send(f"Summoned {target.mention}.", ephemeral=True)
