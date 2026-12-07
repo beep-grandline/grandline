@@ -9,6 +9,7 @@ import os
 import db
 import map_render
 import asyncio
+import random
 from typing import Literal
 import csv
 
@@ -125,6 +126,20 @@ async def on_ready():
 
 _MUSIC_WORDS = {"crescendo", "diminuendo", "presto", "allegro", "yohohoho"}
 
+PLARP_ROLE   = "PLARP"
+PLARP_CHANCE = 0.0007 / 100   # 0.0007% per message, about 1 in 143,000
+
+
+async def _maybe_award_plarp(message: discord.Message):
+    """Moves the one-of-a-kind PLARP role to the message author."""
+    role = discord.utils.get(message.guild.roles, name=PLARP_ROLE)
+    if not role or role in message.author.roles:
+        return
+    for holder in role.members:
+        await holder.remove_roles(role)
+    await message.author.add_roles(role)
+
+
 NORO_NORO_PHRASE   = "noro noro beam"
 NORO_NORO_FRUIT_ID = "noro"
 NORO_NORO_SLOWMODE = 3    # seconds of slowmode while it's active
@@ -218,6 +233,8 @@ async def _burn_message(message: discord.Message):
 async def on_message(message: discord.Message):
     if message.author.bot:
         return
+    if message.guild and random.random() < PLARP_CHANCE:
+        asyncio.create_task(_maybe_award_plarp(message))
     words = set(message.content.lower().split())
     if words & _MUSIC_WORDS:
         await message.channel.send("🎵")
