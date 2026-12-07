@@ -7,7 +7,7 @@ import struct
 import zlib
 
 import discord
-from config import GUILD_ID, GAME_ADMIN
+from config import GUILD_ID
 
 SUMMONED_ROLE = "SUMMONED"
 THRONE_ROOM   = 1579330377577799741
@@ -43,8 +43,11 @@ async def _throne_send(channel, content: str, embed=discord.utils.MISSING):
     return await hook.send(content, username=".", avatar_url=THRONE_AVATAR, thread=thread, embed=embed)
 
 
-def _is_admin(interaction: discord.Interaction) -> bool:
-    return any(r.name == GAME_ADMIN for r in interaction.user.roles)
+DICTATOR_ROLE = "Dictator"
+
+
+def _is_dictator(interaction: discord.Interaction) -> bool:
+    return any(r.name == DICTATOR_ROLE for r in interaction.user.roles)
 
 
 imu_group = discord.app_commands.Group(
@@ -57,7 +60,7 @@ imu_group = discord.app_commands.Group(
 @imu_group.command(name="summon", description="Summon a user to the Throne Room")
 @discord.app_commands.describe(target="Who to summon")
 async def imu_summon(interaction: discord.Interaction, target: discord.Member):
-    if not _is_admin(interaction):
+    if not _is_dictator(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
 
@@ -81,7 +84,7 @@ async def imu_summon(interaction: discord.Interaction, target: discord.Member):
 @imu_group.command(name="wipe", description="Remove a user from the Throne Room")
 @discord.app_commands.describe(target="Who to send away")
 async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
-    if not _is_admin(interaction):
+    if not _is_dictator(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
 
@@ -102,7 +105,7 @@ async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
 @imu_group.command(name="possess", description="Speak through someone else")
 @discord.app_commands.describe(target="Who to speak through", message="What they say")
 async def imu_possess(interaction: discord.Interaction, target: discord.Member, message: str):
-    if not _is_admin(interaction):
+    if not _is_dictator(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
 
