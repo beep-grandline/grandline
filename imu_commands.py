@@ -2,6 +2,7 @@
 #  imu_commands.py  ·  /imu command tree
 # ═══════════════════════════════════════════════════════════════════════════════
 
+import asyncio
 import struct
 import zlib
 
@@ -9,6 +10,8 @@ import discord
 from config import GUILD_ID, GAME_ADMIN
 
 SUMMONED_ROLE = "SUMMONED"
+THRONE_ROOM   = 1579330377577799741
+SUMMON_IMAGE  = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTM-0ItmgrXLocBREjgRj2aAMnm8sCIAxP2CXcsBLZViTadqiNJnHmGw_w&s=10"
 THRONE_HOOK   = "Throne"            # internal webhook name, never shown in posts
 THRONE_AVATAR = "https://images2.alphacoders.com/134/1347372.png"
 
@@ -33,11 +36,11 @@ async def _throne_webhook(channel: discord.TextChannel) -> discord.Webhook:
     return await channel.create_webhook(name=THRONE_HOOK, avatar=_black_png())
 
 
-async def _throne_send(channel, content: str):
+async def _throne_send(channel, content: str, embed=discord.utils.MISSING):
     """Posts as the nameless figure. Threads post through their parent's webhook."""
     thread = channel if isinstance(channel, discord.Thread) else discord.utils.MISSING
     hook   = await _throne_webhook(channel.parent if isinstance(channel, discord.Thread) else channel)
-    return await hook.send(content, username=".", avatar_url=THRONE_AVATAR, thread=thread)
+    return await hook.send(content, username=".", avatar_url=THRONE_AVATAR, thread=thread, embed=embed)
 
 
 def _is_admin(interaction: discord.Interaction) -> bool:
@@ -68,7 +71,9 @@ async def imu_summon(interaction: discord.Interaction, target: discord.Member):
 
     await interaction.response.defer(ephemeral=True)
     await target.add_roles(role)
-    await _throne_send(interaction.channel, f"# {target.mention} has been summoned to the Throne Room")
+    await asyncio.sleep(5)   # give Discord time to show them the channel before the ping
+    room = interaction.guild.get_channel(THRONE_ROOM)
+    await _throne_send(room, target.mention, embed=discord.Embed().set_image(url=SUMMON_IMAGE))
     await interaction.followup.send(f"Summoned {target.mention}.", ephemeral=True)
 
 
