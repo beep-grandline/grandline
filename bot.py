@@ -132,7 +132,7 @@ PLARP_CHANCE = 0.0007 / 100   # 0.0007% per message, about 1 in 143,000
 
 def _plarp_embed(member: discord.Member) -> discord.Embed:
     return discord.Embed(
-        description=f"🪙 {member.mention} HAS FOUND THE PLARP TOKEN",
+        description=f"# 🪙 {member.mention} HAS FOUND THE PLARP TOKEN",
         color=discord.Color.gold(),
     )
 
