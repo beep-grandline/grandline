@@ -544,6 +544,29 @@ async def purse_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(f"You have ฿**{berry}**.", ephemeral=True)
 
 
+@bot.tree.command(name="stats", description="Check your battle stats", guild=MY_GUILD)
+async def stats_cmd(interaction: discord.Interaction):
+    uid    = str(interaction.user.id)
+    player = db.get_player(uid)
+    if not player:
+        await interaction.response.send_message("You're not registered yet.", ephemeral=True)
+        return
+    hp, max_hp = db.get_player_hp(uid)
+    rows = [
+        ("HP",  f"{hp}/{max_hp}"),
+        ("ATK", f"{player['atk'] or 10}/{game.STAT_MAX}"),
+        ("DEF", f"{player['defense'] or 10}/{game.STAT_MAX}"),
+        ("SPD", f"{player['spd'] or 10}/{game.STAT_MAX}"),
+    ]
+    body = "\n".join(f"{label:<4}{value}" for label, value in rows)
+    embed = discord.Embed(
+        title=f"{interaction.user.display_name}'s Stats",
+        description=f"```\n{body}\n```",
+        color=0x2b6cb0,
+    )
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
 _CHUCK_MONOLOGUE = [
     "I am not crazy!",
     "I know he swapped those numbers.",
