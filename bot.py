@@ -130,6 +130,13 @@ PLARP_ROLE   = "PLARP"
 PLARP_CHANCE = 0.0007 / 100   # 0.0007% per message, about 1 in 143,000
 
 
+def _plarp_embed(member: discord.Member) -> discord.Embed:
+    return discord.Embed(
+        description=f"🪙 {member.mention} HAS FOUND THE PLARP TOKEN",
+        color=discord.Color.gold(),
+    )
+
+
 async def _maybe_award_plarp(message: discord.Message):
     """Moves the one-of-a-kind PLARP role to the message author."""
     role = discord.utils.get(message.guild.roles, name=PLARP_ROLE)
@@ -138,6 +145,7 @@ async def _maybe_award_plarp(message: discord.Message):
     for holder in role.members:
         await holder.remove_roles(role)
     await message.author.add_roles(role)
+    await message.channel.send(embed=_plarp_embed(message.author))
 
 
 NORO_NORO_PHRASE   = "noro noro beam"
@@ -1904,6 +1912,14 @@ async def admin_reset(interaction: discord.Interaction):
     )
 
 
+@admin_group.command(name="plarptest", description="Preview the PLARP token announcement (no role changes)")
+async def admin_plarptest(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(embed=_plarp_embed(interaction.user))
+
+
 @admin_group.command(name="help", description="List all admin commands")
 async def admin_help(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1915,6 +1931,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin recalcmoves",  "Recompute all player moves with the current keyword formula."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
+        ("/admin plarptest",    "Preview the PLARP token announcement (no role changes)."),
         ("/admin help",         "Show this message"),
     ]
     for name, desc in commands_list:
