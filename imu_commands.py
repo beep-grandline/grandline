@@ -94,3 +94,21 @@ async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
 
     await target.remove_roles(role)
     await interaction.response.send_message(f"Wiped {target.mention}.", ephemeral=True)
+
+
+@imu_group.command(name="possess", description="Speak through someone else")
+@discord.app_commands.describe(target="Who to speak through", message="What they say")
+async def imu_possess(interaction: discord.Interaction, target: discord.Member, message: str):
+    if not _is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    hook = await _throne_webhook(interaction.channel)
+    await hook.send(
+        message,
+        username=f"👁 {target.display_name}"[:80],
+        avatar_url=target.display_avatar.url,
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
+    await interaction.followup.send(f"Spoke through {target.mention}.", ephemeral=True)
