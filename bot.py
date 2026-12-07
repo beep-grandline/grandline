@@ -575,6 +575,14 @@ async def purse_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(f"You have ฿**{berry}**.", ephemeral=True)
 
 
+@bot.tree.command(name="test", description="Admin test command", guild=MY_GUILD)
+async def test_cmd(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message("helloworld")
+
+
 @bot.tree.command(name="stats", description="Check your battle stats", guild=MY_GUILD)
 async def stats_cmd(interaction: discord.Interaction):
     uid    = str(interaction.user.id)
