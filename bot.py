@@ -127,7 +127,7 @@ async def on_ready():
 _MUSIC_WORDS = {"crescendo", "diminuendo", "presto", "allegro", "yohohoho"}
 
 PLARP_ROLE   = "PLARP"
-PLARP_CHANCE = 0.0007 / 100   # 0.0007% per message, about 1 in 143,000
+PLARP_CHANCE = 0.007 / 100    # 0.007% per message, about 1 in 14,300
 
 
 def _plarp_embed(member: discord.Member) -> discord.Embed:
