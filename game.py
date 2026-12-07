@@ -43,6 +43,44 @@ HP_REGEN_PER_HOUR    = 5      # natural recovery
 HP_REGEN_BOOSTED     = 15     # with an active recovery meal
 RECOVERY_MEAL_HOURS  = 4      # how long a recovery meal lasts
 
+# Stat growth: a percentage of the stat early (fast start), a flat cap in the
+# middle (linear), then shrinking toward STAT_MAX (levels off).
+STAT_MAX          = 1000
+STAT_GROWTH_PCT   = 0.10   # early gains: 10% of the current stat...
+STAT_GROWTH_FLOOR = 2      # ...plus this flat amount
+STAT_GROWTH_CAP   = 12     # mid-game: never more than this per gain
+STAT_TAPER_ZONE   = 300    # gains shrink over the last N points before STAT_MAX
+GROWTH_STATS      = ("atk", "defense", "spd")
+WIN_GROWTH_ROLLS  = 2      # stat gains for the winner of a battle
+LOSS_GROWTH_ROLLS = 1      # for the loser, or both sides on a draw
+
+
+def stat_gain(value: int) -> int:
+    """How much one growth roll adds to a stat currently at `value`."""
+    if value >= STAT_MAX:
+        return 0
+    raw  = min(STAT_GROWTH_PCT * value + STAT_GROWTH_FLOOR, STAT_GROWTH_CAP)
+    raw *= min(1.0, (STAT_MAX - value) / STAT_TAPER_ZONE)
+    return min(STAT_MAX - value, max(1, round(raw)))
+
+
+def apply_growth(player_id: str, rolls: int) -> dict:
+    """Applies `rolls` gains to random stats. Returns {stat: total gained}."""
+    player = db.get_player(player_id)
+    if not player:
+        return {}
+    stats  = {s: player[s] or 10 for s in GROWTH_STATS}
+    gained = {}
+    for _ in range(rolls):
+        stat = _random.choice(GROWTH_STATS)
+        inc  = stat_gain(stats[stat])
+        if inc:
+            stats[stat] += inc
+            gained[stat] = gained.get(stat, 0) + inc
+    if gained:
+        db.set_fighter_stats(player_id, **{s: stats[s] for s in gained})
+    return gained
+
 CALM_BELT_R       = 36    # abs(r) > this is impassable calm belt — fallback until set_calm_belt_bounds() runs
 CALM_BELT_PADDING = 25
 

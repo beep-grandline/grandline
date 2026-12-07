@@ -256,6 +256,19 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
                 wq, wr = game.get_position(winner_id) if not winner_id.startswith("npc:") else (0, 0)
                 db.release_all_prisoners_of(loser_id, wq, wr)
 
+        growth_lines = []
+        labels = {"atk": "ATK", "defense": "DEF", "spd": "SPD"}
+        for side_key in ("a", "b"):
+            f   = state["fighters"][side_key]
+            fid = str(f["id"])
+            if fid.startswith("npc:"):
+                continue
+            rolls  = game.WIN_GROWTH_ROLLS if winner_key == side_key else game.LOSS_GROWTH_ROLLS
+            gained = game.apply_growth(fid, rolls)
+            if gained:
+                parts = ", ".join(f"{labels[s]} +{n}" for s, n in gained.items())
+                growth_lines.append(f"**{f['name']}**: {parts}")
+
         # send the result message, but never let a send failure (e.g. channel
         # not in cache) keep the finished battle row alive in the DB
         try:
@@ -272,6 +285,8 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
                 await channel.send(embed=embed)
             else:
                 embed = _finished_embed(state)
+                if growth_lines:
+                    embed.add_field(name="📈 Growth", value="\n".join(growth_lines), inline=False)
                 await channel.send(content=pings or None, embed=embed)
         finally:
             db.delete_battle(battle_id)

@@ -16,7 +16,7 @@ COUNTER_ATK_FRACTION = 0.15
 #  ATK_DEF_EXPONENT  — dampens the atk/defense ratio so stat gaps matter but don't
 #                      nuke. 1.0 = raw linear ratio (old behaviour); 0.5 = square-root
 #                      dampening (a 8× atk advantage becomes ~2.8×, not 8×).
-DAMAGE_SCALE     = 0.85
+DAMAGE_SCALE     = 1.0
 ATK_DEF_EXPONENT = 0.5
 
 # ── Pool-stat move model ──────────────────────────────────────────────────────
