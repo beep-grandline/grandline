@@ -571,6 +571,12 @@ async def purse_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(f"You have ฿**{berry}**.", ephemeral=True)
 
 
+@bot.tree.command(name="deeznuts", description="deez nuts", guild=MY_GUILD)
+async def deeznuts_cmd(interaction: discord.Interaction):
+    if any(r.name == "Dictator" for r in interaction.user.roles):
+        await interaction.response.send_message("heh... good one lord slimu...")
+
+
 @bot.tree.command(name="stats", description="Check your battle stats", guild=MY_GUILD)
 async def stats_cmd(interaction: discord.Interaction):
     uid    = str(interaction.user.id)
