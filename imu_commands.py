@@ -71,6 +71,7 @@ async def imu_summon(interaction: discord.Interaction, target: discord.Member):
 
     await interaction.response.defer(ephemeral=True)
     await target.add_roles(role)
+    await _throne_send(interaction.channel, f"# {target.mention} has been summoned to the Throne Room")
     await asyncio.sleep(5)   # give Discord time to show them the channel before the ping
     room = interaction.guild.get_channel(THRONE_ROOM)
     await _throne_send(room, target.mention, embed=discord.Embed().set_image(url=SUMMON_IMAGE))
