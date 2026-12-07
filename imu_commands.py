@@ -10,7 +10,11 @@ from config import GUILD_ID, GAME_ADMIN
 
 SUMMONED_ROLE = "SUMMONED"
 THRONE_HOOK   = "Throne"            # internal webhook name, never shown in posts
-BLANK_NAMES   = ("ㅤ", "⠀")  # invisible display names, in order of preference
+THRONE_AVATAR = "https://images2.alphacoders.com/134/1347372.png"
+# Invisible characters to use as a blank display name, in order of preference.
+# Discord rejects some of them; the first one it accepts is remembered.
+BLANK_NAMES   = ("ㅤ", "⠀", "ﾠ", "ᅟ", "⁣", "͏")
+_blank_name   = None
 
 
 def _black_png(size: int = 128) -> bytes:
@@ -34,15 +38,20 @@ async def _throne_webhook(channel: discord.TextChannel) -> discord.Webhook:
 
 
 async def _throne_send(channel, content: str):
-    """Posts as the nameless black figure. Threads post through their parent's webhook."""
+    """Posts as the nameless figure. Threads post through their parent's webhook."""
+    global _blank_name
     thread = channel if isinstance(channel, discord.Thread) else discord.utils.MISSING
     hook   = await _throne_webhook(channel.parent if isinstance(channel, discord.Thread) else channel)
-    for name in BLANK_NAMES:
+    for name in ([_blank_name] if _blank_name else BLANK_NAMES):
         try:
-            return await hook.send(content, username=name, thread=thread)
-        except discord.HTTPException:
+            msg = await hook.send(content, username=name, avatar_url=THRONE_AVATAR, thread=thread)
+        except discord.HTTPException as e:
+            if e.status != 400:   # only a rejected name is worth retrying
+                raise
             continue
-    return await hook.send(content, username=".", thread=thread)
+        _blank_name = name
+        return msg
+    raise RuntimeError("Discord rejected every blank name.")
 
 
 def _is_admin(interaction: discord.Interaction) -> bool:
