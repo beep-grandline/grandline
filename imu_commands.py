@@ -128,7 +128,7 @@ async def imu_possess(interaction: discord.Interaction, target: discord.Member, 
         await _hook_send(
             interaction.channel,
             message,
-            (target.display_name[:80], target.name[:80]),
+            (f"👁 {target.display_name}"[:80], f"👁 {target.name}"[:80]),
             avatar_url=target.display_avatar.url,
             allowed_mentions=discord.AllowedMentions.none(),
         )
