@@ -92,8 +92,10 @@ async def imu_wipe(interaction: discord.Interaction, target: discord.Member):
         await interaction.response.send_message(f"{target.display_name} isn't summoned.", ephemeral=True)
         return
 
+    await interaction.response.defer(ephemeral=True)
     await target.remove_roles(role)
-    await interaction.response.send_message(f"Wiped {target.mention}.", ephemeral=True)
+    await _throne_send(interaction.channel, f"# {target.name} is removed from the Throne Room")
+    await interaction.followup.send(f"Wiped {target.mention}.", ephemeral=True)
 
 
 @imu_group.command(name="possess", description="Speak through someone else")
