@@ -359,11 +359,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             if opp_action == "dodge":
                 ok, pct = _roll_dodge(target, actor, move)
                 if ok:
-                    lines.append(f"{target['name']} evades! ({pct}% chance)")
+                    lines.append(f"{target['name']} evades!")
                     target["priority_next_turn"] = True
                     return lines
                 else:
-                    lines.append(f"{target['name']} couldn't evade! ({pct}% chance)")
+                    lines.append(f"{target['name']} couldn't evade!")
             if special == "paw_warn":
                 _handle_paw_warn(actor, target, lines)
             elif special == "paw_teleport":
@@ -383,13 +383,13 @@ def _resolve_action(actor, target, action, move_name, opp_action):
         if opp_action == "dodge":
             ok, pct = _roll_dodge(target, actor, move)
             if ok:
-                lines.append(f"{target['name']} dodges {actor['name']}'s {move['name']}! ({pct}% chance)")
+                lines.append(f"{target['name']} dodges {actor['name']}'s {move['name']}!")
                 target["priority_next_turn"] = True
                 return lines
             else:
-                lines.append(f"{target['name']} tried to dodge but couldn't! ({pct}% chance)")
+                lines.append(f"{target['name']} tried to dodge but couldn't!")
 
-        lines.append(f"{actor['name']} used **{move['name']}**! [{attack_type} | {hits} hit{'s' if hits > 1 else ''}]")
+        lines.append(f"{actor['name']} used **{move['name']}**!")
 
         if hits == 1:
             # passive evasion — a fast defender weaves out of the way of an
@@ -399,7 +399,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             if opp_action not in ("block", "dodge"):
                 ev = _move_evasion(target.get("_turn_speed", 1)) - _move_pierce(move.get("speed", 1))
                 if ev > 0 and random.uniform(0, 100) < ev:
-                    lines.append(f"→ {target['name']} weaves out of the way! ({round(ev)}% chance)")
+                    lines.append(f"→ {target['name']} weaves out of the way!")
                     return lines
 
             # ── single hit — roll block here, only for this path ──────────────
@@ -408,9 +408,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 ok, pct = _roll_block(target, actor)
                 if ok:
                     block_str = f" with {target['block']}!" if target.get("block") else "!"
-                    lines.append(f"{target['name']} blocks{block_str} ({pct}% chance)")
+                    lines.append(f"{target['name']} blocks{block_str}")
                 else:
-                    lines.append(f"{target['name']}'s block fails! ({pct}% chance)")
+                    lines.append(f"{target['name']}'s block fails!")
                     is_blocking = False
 
             dmg, hit, crit, e_mod, p_mod = _calculate_damage(actor, target, move, is_blocking)
@@ -431,7 +431,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                         dmg = max(1, round(dmg * charge_mult))
                     target["hp"] = max(0, target["hp"] - dmg)
                     charge_tag = " ⚡ Charged!" if charge_mult > 1.0 else ""
-                    lines.append(f"→{charge_tag} {target['name']} took **{dmg}** damage. (e:{e_mod}× p:{p_mod:.2f}×)")
+                    lines.append(f"→{charge_tag} {target['name']} took **{dmg}** damage.")
                     recoil = move.get("recoil", 0.0)
                     if recoil > 0:
                         recoil_dmg = max(1, round(dmg * recoil))
@@ -486,11 +486,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 b_ok, b_pct = _roll_block(target, actor)
                 block_str = f" with {target['block']}!" if target.get("block") else "!"
                 if b_ok:
-                    lines.append(f"{target['name']} blocks{block_str} ({b_pct}% chance)")
+                    lines.append(f"{target['name']} blocks{block_str}")
                     block_active = True
                     any_blocked  = True
                 else:
-                    lines.append(f"{target['name']}'s block fails! ({b_pct}% chance)")
+                    lines.append(f"{target['name']}'s block fails!")
 
             # Per-hit accuracy rolls only — count connects.
             for _ in range(hits):
@@ -579,10 +579,10 @@ def _resolve_action(actor, target, action, move_name, opp_action):
     elif action == "escape":
         ok, pct = _roll_escape(actor, target)
         if ok:
-            lines.append(f"{actor['name']} escapes the fight! ({pct}% chance)")
+            lines.append(f"{actor['name']} escapes the fight!")
             actor["escaped"] = True
         else:
-            lines.append(f"{actor['name']} tries to escape but fails! ({pct}% chance)")
+            lines.append(f"{actor['name']} tries to escape but fails!")
 
     return lines
 
@@ -672,10 +672,10 @@ def resolve_turn(state, action_a, action_b):
         if victim_action == "escape":
             ok, pct = _roll_escape(victim, attacker)
             if ok:
-                log.append(f"💨 {victim['name']} breaks free just in time! ({pct:.0f}% chance)")
+                log.append(f"💨 {victim['name']} breaks free just in time!")
                 victim["escaped"] = True
             else:
-                log.append(f"✋ {victim['name']} couldn't escape! ({pct:.0f}% chance)")
+                log.append(f"✋ {victim['name']} couldn't escape!")
                 _handle_paw_teleport(attacker, victim, log)
         else:
             log.append(f"✋ Block and dodge are useless. {victim['name']} is helpless...")
