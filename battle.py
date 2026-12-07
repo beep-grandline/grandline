@@ -17,6 +17,7 @@ COUNTER_ATK_FRACTION = 0.15
 #                      nuke. 1.0 = raw linear ratio (old behaviour); 0.5 = square-root
 #                      dampening (a 8× atk advantage becomes ~2.8×, not 8×).
 DAMAGE_SCALE     = 1.0
+CRIT_MULT        = 2.0   # damage multiplier on a critical hit
 ATK_DEF_EXPONENT = 0.5
 
 # ── Pool-stat move model ──────────────────────────────────────────────────────
@@ -211,7 +212,7 @@ def _calculate_damage(attacker, defender, move, is_blocking=False):
 
     crit = random.random() < 0.0625
     if crit:
-        base *= 1.5
+        base *= CRIT_MULT
 
     hot           = move.get("hot", False)
     move_element  = move.get("element", _eff_type1(attacker))
@@ -512,13 +513,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 connect_ratio = hit_count / hits
                 seq_move = dict(move)
                 seq_move["power"] = move["power"] * scale * connect_ratio
-                if got_crit:
-                    seq_move["power"] *= 1.5
                 dmg, did_hit, _, e_mod, p_mod = _calculate_damage(
                     actor, target, seq_move, is_blocking=False
                 )
                 if did_hit:
-                    total_dmg = dmg
+                    total_dmg = round(dmg * CRIT_MULT) if got_crit else dmg
 
             if got_crit and hit_count > 0:
                 lines.append("→ Critical hit in the barrage!")
