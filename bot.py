@@ -334,7 +334,8 @@ HELP_PAGES = {
         "fields": [
             ("/profile show",     "View your own or another player's character profile."),
             ("/profile set",      "Set your character's name, backstory, image, and other details."),
-            ("/crew show",        "View your crew's details and members."),
+            ("/crew list",        "List all crews and their bounties."),
+            ("/crew details",     "View a crew's details and crewmates."),
             ("/crew set",         "Set your crew's name, description, jolly roger, and other details (captain only)."),
         ]
     },

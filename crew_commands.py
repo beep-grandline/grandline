@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  crew_commands.py  ·  /crew set and /crew show
+#  crew_commands.py  ·  /crew set, /crew list and /crew details
 #  Add to bot.py:
 #      from crew_commands import crew_group
 #      bot.tree.add_command(crew_group)
@@ -141,6 +141,12 @@ def _crew_embed(crew_row, guild: discord.Guild) -> discord.Embed:
     if crew_row["motto"]:
         embed.add_field(name="Motto", value=f'*"{crew_row["motto"]}"*', inline=False)
 
+    crewmates = []
+    for m in members:
+        member = guild.get_member(int(m["id"])) if m["id"].isdigit() else None
+        crewmates.append(member.display_name if member else (m["name"] or m["id"]))
+    embed.add_field(name="Crewmates", value="\n".join(crewmates)[:1024] or "*None*", inline=False)
+
     if crew_row["ship_url"]:
         embed.set_image(url=crew_row["ship_url"])
 
@@ -177,9 +183,22 @@ async def crew_set(interaction: discord.Interaction):
     await interaction.response.send_modal(CrewDetailsModal(crew))
 
 
-@crew_group.command(name="show", description="View a crew's details")
+@crew_group.command(name="list", description="List all crews and their bounties")
+async def crew_list(interaction: discord.Interaction):
+    crews = [c for c in db.get_all_crews() if not c["id"].startswith("battleship:")]
+    crews.sort(key=lambda c: c["bounty"] or 0, reverse=True)
+    lines = [f"**{c['name']}** · ฿{c['bounty'] or 0:,}" for c in crews]
+    embed = discord.Embed(
+        title="Crews",
+        description="\n".join(lines)[:4096] or "*No crews yet.*",
+        color=0x1a3f6b,
+    )
+    await interaction.response.send_message(embed=embed)
+
+
+@crew_group.command(name="details", description="View a crew's details")
 @discord.app_commands.describe(name="Crew name (leave empty for your own crew)")
-async def crew_show(interaction: discord.Interaction, name: str = None):
+async def crew_details(interaction: discord.Interaction, name: str = None):
     if name:
         crew = db.get_crew_by_name(name)
         if not crew:
