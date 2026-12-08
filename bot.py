@@ -41,6 +41,8 @@ bot.tree.add_command(imu_group)
 import app_emojis
 from slots_commands import slots_cmd
 bot.tree.add_command(slots_cmd)
+import blackjack_commands
+bot.tree.add_command(blackjack_commands.blackjack_group)
 from inventory_commands import inventory_cmd, eat_cmd
 bot.tree.add_command(inventory_cmd)
 bot.tree.add_command(eat_cmd)
@@ -63,6 +65,12 @@ bot.tree.add_command(marine_group)
 _cleared = db.clear_all_battles()
 if _cleared:
     print(f"[battles] cleared {_cleared} stale battle(s) from previous run")
+
+
+# Blackjack tables don't survive restarts either: refund any bets left on them.
+_refunded = blackjack_commands.refund_all()
+if _refunded:
+    print(f"[blackjack] refunded bets from {_refunded} table(s) from previous run")
 
 
 # ── Global slash-command error handler ────────────────────────────────────────
