@@ -1906,6 +1906,21 @@ async def admin_emojilist(interaction: discord.Interaction):
     await interaction.response.send_message("\n".join(lines)[:2000] or "No emojis loaded.", ephemeral=True)
 
 
+@admin_group.command(name="blackjacktest", description="Send a sample blackjack embed")
+async def admin_blackjacktest(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    deck = random.sample([(r, s) for r in ("a","2","3","4","5","6","7","8","9","10","j","q","k") for s in "dchs"], 3)
+    p1 = " ".join(app_emojis.card(r, s) for r, s in deck[:2])
+    p2 = app_emojis.card(*deck[2])
+    embed = discord.Embed(
+        title="Blackjack",
+        description=f"{interaction.user.mention}\n# {p1}\n{bot.user.mention}\n# {p2}",
+    )
+    await interaction.response.send_message(embed=embed)
+
+
 @admin_group.command(name="help", description="List all admin commands")
 async def admin_help(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1919,6 +1934,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin plarptest",    "Preview the PLARP token announcement (no role changes)."),
         ("/admin emojilist",    "List the bot's uploaded emojis and their names."),
+        ("/admin blackjacktest", "Send a sample blackjack embed."),
         ("/admin emojitest",    "Send Frame11 emoji test layouts."),
         ("/admin help",         "Show this message"),
     ]
