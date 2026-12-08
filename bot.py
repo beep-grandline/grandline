@@ -1888,11 +1888,9 @@ async def admin_emojitest(interaction: discord.Interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
     emoji = "<:Frame11:1579926977102745720>"
-    embed = discord.Embed(title=emoji, description=emoji)
-    embed.set_author(name=emoji)
-    embed.add_field(name=emoji, value=emoji)
-    embed.set_footer(text=emoji)
-    await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(f"Player 1\n{emoji} {emoji}")
+    await interaction.followup.send(f"Player 1: {emoji} {emoji}")
+    await interaction.followup.send(embed=discord.Embed(description=f"Player 1: {emoji} {emoji}"))
 
 
 @admin_group.command(name="help", description="List all admin commands")
@@ -1907,7 +1905,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin plarptest",    "Preview the PLARP token announcement (no role changes)."),
-        ("/admin emojitest",    "Send the Frame11 emoji in every embed text box."),
+        ("/admin emojitest",    "Send Frame11 emoji test layouts."),
         ("/admin help",         "Show this message"),
     ]
     for name, desc in commands_list:
