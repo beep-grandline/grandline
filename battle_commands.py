@@ -258,13 +258,16 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
 
         growth_lines = []
         labels = {"atk": "ATK", "defense": "DEF", "spd": "SPD"}
+        mult = 1.0
+        if state.get("end_reason") == "escape":
+            mult = min(1.0, (state["turn"] - 1) / (game.ESCAPE_FULL_TURNS - 1))
         for side_key in ("a", "b"):
             f   = state["fighters"][side_key]
             fid = str(f["id"])
             if fid.startswith("npc:"):
                 continue
             rolls  = game.WIN_GROWTH_ROLLS if winner_key == side_key else game.LOSS_GROWTH_ROLLS
-            gained = game.apply_growth(fid, rolls)
+            gained = game.apply_growth(fid, rolls, mult)
             if gained:
                 parts = ", ".join(f"{labels[s]} +{n}" for s, n in gained.items())
                 growth_lines.append(f"**{f['name']}**: {parts}")

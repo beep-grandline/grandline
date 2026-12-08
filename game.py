@@ -53,6 +53,7 @@ STAT_TAPER_ZONE   = 300    # gains shrink over the last N points before STAT_MAX
 GROWTH_STATS      = ("atk", "defense", "spd")
 WIN_GROWTH_ROLLS  = 2      # stat gains for the winner of a battle
 LOSS_GROWTH_ROLLS = 1      # for the loser, or both sides on a draw
+ESCAPE_FULL_TURNS = 5      # escape battles: gains scale up to full by this turn (turn 1 = nothing)
 
 
 def stat_gain(value: int) -> int:
@@ -64,8 +65,8 @@ def stat_gain(value: int) -> int:
     return min(STAT_MAX - value, max(1, round(raw)))
 
 
-def apply_growth(player_id: str, rolls: int) -> dict:
-    """Applies `rolls` gains to random stats. Returns {stat: total gained}."""
+def apply_growth(player_id: str, rolls: int, mult: float = 1.0) -> dict:
+    """Applies `rolls` gains to random stats, each scaled by `mult`. Returns {stat: total gained}."""
     player = db.get_player(player_id)
     if not player:
         return {}
@@ -73,7 +74,7 @@ def apply_growth(player_id: str, rolls: int) -> dict:
     gained = {}
     for _ in range(rolls):
         stat = _random.choice(GROWTH_STATS)
-        inc  = stat_gain(stats[stat])
+        inc  = round(stat_gain(stats[stat]) * mult)
         if inc:
             stats[stat] += inc
             gained[stat] = gained.get(stat, 0) + inc
