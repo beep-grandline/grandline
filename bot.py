@@ -1882,6 +1882,14 @@ async def admin_plarptest(interaction: discord.Interaction):
     await interaction.response.send_message(embed=_plarp_embed(interaction.user))
 
 
+@admin_group.command(name="emojitest", description="Send the Frame11 custom emoji")
+async def admin_emojitest(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message("<:Frame11:1579926977102745720>")
+
+
 @admin_group.command(name="help", description="List all admin commands")
 async def admin_help(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1894,6 +1902,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin plarptest",    "Preview the PLARP token announcement (no role changes)."),
+        ("/admin emojitest",    "Send the Frame11 custom emoji."),
         ("/admin help",         "Show this message"),
     ]
     for name, desc in commands_list:
