@@ -1888,9 +1888,10 @@ async def admin_emojitest(interaction: discord.Interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
     emoji = "<:Frame11:1579926977102745720>"
-    await interaction.response.send_message(f"Player 1\n{emoji} {emoji}")
-    await interaction.followup.send(f"Player 1: {emoji} {emoji}")
-    await interaction.followup.send(embed=discord.Embed(description=f"Player 1: {emoji} {emoji}"))
+    await interaction.response.send_message(f"# Player 1: {emoji} {emoji}")
+    await interaction.followup.send(f"## Player 1: {emoji} {emoji}")
+    await interaction.followup.send(embed=discord.Embed(description=f"# Player 1: {emoji} {emoji}"))
+    await interaction.followup.send(embed=discord.Embed(description=f"## Player 1: {emoji} {emoji}"))
 
 
 @admin_group.command(name="help", description="List all admin commands")
