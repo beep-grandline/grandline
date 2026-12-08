@@ -38,6 +38,7 @@ from profile_commands import profile_group
 bot.tree.add_command(profile_group)
 from imu_commands import imu_group
 bot.tree.add_command(imu_group)
+import app_emojis
 from slots_commands import slots_cmd
 bot.tree.add_command(slots_cmd)
 from inventory_commands import inventory_cmd, eat_cmd
@@ -121,6 +122,8 @@ async def on_ready():
     bot.add_view(JobPicker())
     bot.add_view(WeaponPicker())
     bot.add_view(FruitPicker())
+    await app_emojis.load(bot)
+    print(f"Loaded {len(app_emojis.EMOJIS)} app emojis")
     bot.tree.clear_commands(guild=None)
     await bot.tree.sync()
     synced = await bot.tree.sync(guild=MY_GUILD)
@@ -1894,6 +1897,15 @@ async def admin_emojitest(interaction: discord.Interaction):
     await interaction.followup.send(embed=discord.Embed(description=f"## Player 1: {emoji} {emoji}"))
 
 
+@admin_group.command(name="emojilist", description="List the bot's uploaded emojis")
+async def admin_emojilist(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    lines = [f"{code} `{name}`" for name, code in sorted(app_emojis.EMOJIS.items())]
+    await interaction.response.send_message("\n".join(lines)[:2000] or "No emojis loaded.", ephemeral=True)
+
+
 @admin_group.command(name="help", description="List all admin commands")
 async def admin_help(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1906,6 +1918,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin plarptest",    "Preview the PLARP token announcement (no role changes)."),
+        ("/admin emojilist",    "List the bot's uploaded emojis and their names."),
         ("/admin emojitest",    "Send Frame11 emoji test layouts."),
         ("/admin help",         "Show this message"),
     ]
