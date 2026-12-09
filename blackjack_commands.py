@@ -20,6 +20,7 @@ NEXT_ROUND   = 15     # seconds between rounds
 MAX_IDLE     = 2      # close after this many rounds in a row with no bets
 RANKS = ["a", "2", "3", "4", "5", "6", "7", "8", "9", "10", "j", "q", "k"]
 SUITS = "dchs"
+ACES_CHANCE = 0.2     # chance each ace of spades shows as the custom "AceS" card
 
 TABLES   = {}     # channel_id -> table state (also saved to the DB)
 MESSAGES = {}     # channel_id -> current table message
@@ -71,8 +72,11 @@ def _schedule(t, delay, fn):
 # ── Cards ─────────────────────────────────────────────────────────────────────
 
 def _new_shoe():
+    rng  = secrets.SystemRandom()
     shoe = [r + s for r in RANKS for s in SUITS] * DECKS
-    secrets.SystemRandom().shuffle(shoe)
+    # "aS" is an ace of spades drawn with the custom AceS art; it plays the same.
+    shoe = ["aS" if c == "as" and rng.random() < ACES_CHANCE else c for c in shoe]
+    rng.shuffle(shoe)
     return shoe
 
 
@@ -103,8 +107,14 @@ def _show_total(cards):
     return f"soft {total}" if soft else str(total)
 
 
+def _card(c):
+    if c == "aS":
+        return app_emojis.EMOJIS.get("AceS") or app_emojis.card("a", "s")
+    return app_emojis.card(_rank(c), c[-1])
+
+
 def _cards(cards):
-    return " ".join(app_emojis.card(_rank(c), c[-1]) for c in cards)
+    return " ".join(_card(c) for c in cards)
 
 
 # ── Display ───────────────────────────────────────────────────────────────────
