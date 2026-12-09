@@ -23,6 +23,7 @@ SUITS = "dchs"
 
 TABLES   = {}     # channel_id -> table state (also saved to the DB)
 MESSAGES = {}     # channel_id -> current table message
+FROZEN   = {}     # channel_id -> current message's look without buttons (used when moving on)
 LOCKS    = {}     # channel_id -> asyncio.Lock
 _tasks   = set()  # keeps timer tasks alive
 
@@ -165,6 +166,9 @@ def _view(t, buttons=True):
     view = discord.ui.LayoutView(timeout=None)
     if buttons and t["phase"] == "playing" and t["turn"] is not None and not t.get("closed"):
         view.add_item(discord.ui.TextDisplay(f"<@{t['seats'][t['turn']]['uid']}>"))
+    if buttons and t["phase"] == "results" and t["seats"] and not t.get("closed"):
+        mentions = " ".join(f"<@{s['uid']}>" for s in t["seats"])
+        view.add_item(discord.ui.TextDisplay(f"{mentions} place your bets"))
     box = discord.ui.Container(discord.ui.TextDisplay(top))
     if dealer:
         box.add_item(discord.ui.TextDisplay(dealer))
@@ -187,13 +191,20 @@ def _callback(cid, action):
     return callback
 
 
-async def _render(t, new=False):
-    old = MESSAGES[t["cid"]]
-    if new:
-        await old.edit(view=_view(t, buttons=False))   # freeze the previous round
-        MESSAGES[t["cid"]] = await old.channel.send(view=_view(t))
+async def _render(t, new=False, replace=False):
+    """Edit the table message in place. new: freeze the old message and post a fresh one.
+    replace: delete the old message and post a fresh one (so the new one's pings notify)."""
+    cid = t["cid"]
+    old = MESSAGES[cid]
+    if replace:
+        await old.delete()
+        MESSAGES[cid] = await old.channel.send(view=_view(t))
+    elif new:
+        await old.edit(view=FROZEN[cid])   # the previous round's last look, minus buttons
+        MESSAGES[cid] = await old.channel.send(view=_view(t))
     else:
         await old.edit(view=_view(t))
+    FROZEN[cid] = _view(t, buttons=False)
 
 
 # ── Game flow (always called with the table lock held) ────────────────────────
@@ -270,14 +281,11 @@ async def _next_turn(t, new=False):
     if t["seats"]:
         _schedule(t, NEXT_ROUND, _start_round)
     _save(t)
-    await _render(t, new)
+    # round over: repost the table as a fresh message so its "place your bets" ping notifies.
+    # If the round ended right at the deal, the old message is last round's results: keep it.
+    await _render(t, new=new, replace=not new)
     if not t["seats"]:
         await _close(t)
-        return
-    # edits don't notify, so ping everyone still seated in a short message that cleans itself up
-    mentions = " ".join(f"<@{s['uid']}>" for s in t["seats"])
-    await MESSAGES[t["cid"]].channel.send(content=f"{mentions} Round over! Place your bets for the next round.",
-                                          delete_after=NEXT_ROUND)
 
 
 def _settle(t):
