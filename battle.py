@@ -221,13 +221,13 @@ def _raw_damage(attacker, defender, move):
     p_mod = _passive_physical_mod(move.get("attack_type", "blunt"), _eff_type2(defender), haki=attacker.get("haki", False))
     return base * e_mod * p_mod
 
-def _calculate_damage(attacker, defender, move, is_blocking=False, allow_crit=True):
+def _calculate_damage(attacker, defender, move, is_blocking=False, allow_crit=True, always_hit=False):
     attack_type = move.get("attack_type", "blunt")
 
     base_acc      = _move_hit_pct(move.get("accuracy", 3))
     acc_mod       = _accuracy_mod(attack_type, _eff_type2(defender))
     effective_acc = base_acc * acc_mod
-    hit           = random.uniform(0, 100) <= effective_acc
+    hit           = always_hit or random.uniform(0, 100) <= effective_acc
     if not hit:
         return 0, False, False, 1.0, 1.0
 
@@ -507,10 +507,8 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             else:                # MULTI
                 scale, acc_penalty = 1.3, 0.90
 
-            acc_move = dict(move)
-            acc_move["accuracy"] = move["accuracy"] * acc_penalty
-            # accuracy used only for hit-rolls; we don't pass it to damage calc
-            effective_acc = acc_move["accuracy"]
+            # per-hit chance: the move's hit % (from its 1-6 accuracy score) times the tier penalty
+            effective_acc = _move_hit_pct(move.get("accuracy", 3)) * acc_penalty
 
             hit_count    = 0
             blocked_full = 0
@@ -551,7 +549,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 seq_move = dict(move)
                 seq_move["power"] = move["power"] * scale * connect_ratio
                 dmg, did_hit, _, e_mod, p_mod = _calculate_damage(
-                    actor, target, seq_move, is_blocking=False, allow_crit=False
+                    actor, target, seq_move, is_blocking=False, allow_crit=False, always_hit=True
                 )
                 if did_hit:
                     total_dmg = round(dmg * CRIT_MULTS[got_crit])
