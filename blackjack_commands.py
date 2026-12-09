@@ -154,7 +154,8 @@ BUTTONS = {
                 ("Leave", discord.ButtonStyle.secondary, "leave")],
     "playing": [("Hit", discord.ButtonStyle.primary, "hit"), ("Stand", discord.ButtonStyle.secondary, "stand")],
     "results": [("Join", discord.ButtonStyle.success, "join"), ("Bet Again", discord.ButtonStyle.primary, "again"),
-                ("Change Bet", discord.ButtonStyle.secondary, "change"), ("Leave", discord.ButtonStyle.secondary, "leave")],
+                ("Change Bet", discord.ButtonStyle.secondary, "change"), ("Last Round", discord.ButtonStyle.danger, "last"),
+                ("Leave", discord.ButtonStyle.secondary, "leave")],
 }
 
 
@@ -265,9 +266,18 @@ async def _next_turn(t, new=False):
         d_total = _total(t["dealer"])[0]
         t["status"] += " Dealer busts!" if d_total > 21 else f" Dealer stands on {d_total}."
     _settle(t)
-    _schedule(t, NEXT_ROUND, _start_round)
+    t["seats"] = [s for s in t["seats"] if not s.get("last_round")]   # "Last Round" players leave now
+    if t["seats"]:
+        _schedule(t, NEXT_ROUND, _start_round)
     _save(t)
     await _render(t, new)
+    if not t["seats"]:
+        await _close(t)
+        return
+    # edits don't notify, so ping everyone still seated in a short message that cleans itself up
+    mentions = " ".join(f"<@{s['uid']}>" for s in t["seats"])
+    await MESSAGES[t["cid"]].channel.send(content=f"{mentions} Round over! Place your bets for the next round.",
+                                          delete_after=NEXT_ROUND)
 
 
 def _settle(t):
@@ -452,6 +462,18 @@ async def _press(interaction: discord.Interaction, cid, action):
                 await _render(t)
             else:
                 await _close(t)
+
+        elif action == "last":
+            if t["phase"] != "results":
+                await interaction.response.send_message("Wait for the round to finish.", ephemeral=True)
+                return
+            double = seat["bet"] * 2
+            msg = _change_bet(t, seat, double)
+            if seat["next_bet"] == double:
+                seat["last_round"] = True
+                _save(t)
+                msg = f"Last round: ฿{double:,} placed. You'll leave the table after this round."
+            await interaction.response.send_message(msg, ephemeral=True)
 
         elif action == "again":
             if t["phase"] != "results":
