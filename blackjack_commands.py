@@ -109,7 +109,7 @@ def _cards(cards):
 # ── Display ───────────────────────────────────────────────────────────────────
 
 def _embed(t):
-    lines = []
+    lines = [f"**{t['status']}**"] if t.get("status") else []
     if t["phase"] == "betting":
         for s in t["seats"]:
             lines.append(f"**{s['name']}** — ฿{s['next_bet']:,}")
@@ -208,8 +208,14 @@ async def _start_round(t):
         t["dealer"].append(t["shoe"].pop())
     t["phase"] = "playing"
 
+    t["status"] = "Cards are dealt."
+    blackjacks = [s["name"] for s in players if _is_bj(s["hands"][0]["cards"])]
+    if blackjacks:
+        t["status"] = f"{', '.join(blackjacks)} {'has' if len(blackjacks) == 1 else 'have'} blackjack!"
+
     # dealer peeks with an ace or 10 showing; a dealer blackjack ends the round
     if _rank(t["dealer"][0]) in ("a", "10", "j", "q", "k") and _is_bj(t["dealer"]):
+        t["status"] = "Dealer has blackjack!"
         for s in players:
             s["hands"][0]["done"] = True
     for s in players:
@@ -235,6 +241,9 @@ async def _next_turn(t, new=False):
     live = any(_total(h["cards"])[0] <= 21 and not _is_bj(h["cards"]) for s in t["seats"] for h in s["hands"])
     while live and _total(t["dealer"])[0] < 17:   # stands on soft 17
         t["dealer"].append(t["shoe"].pop())
+    if not _is_bj(t["dealer"]):
+        d_total = _total(t["dealer"])[0]
+        t["status"] += " Dealer busts!" if d_total > 21 else f" Dealer stands on {d_total}."
     _settle(t)
     _schedule(t, NEXT_ROUND, _start_round)
     _save(t)
@@ -273,6 +282,7 @@ def _settle(t):
 
 async def _auto_stand(t):
     s = t["seats"][t["turn"]]
+    t["status"] = f"{s['name']} ran out of time and stands."
     s["hands"][s["current_hand"]]["done"] = True
     await _next_turn(t)
 
@@ -383,9 +393,12 @@ async def _press(interaction: discord.Interaction, cid, action):
             h = s["hands"][s["current_hand"]]
             if action == "hit":
                 h["cards"].append(t["shoe"].pop())
-                if _total(h["cards"])[0] >= 21:
+                total = _total(h["cards"])[0]
+                t["status"] = f"{s['name']} busts!" if total > 21 else f"{s['name']} hits 21." if total == 21 else f"{s['name']} hits."
+                if total >= 21:
                     h["done"] = True
             else:
+                t["status"] = f"{s['name']} stands."
                 h["done"] = True
             await _next_turn(t)
             return
