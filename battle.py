@@ -6,10 +6,14 @@
 
 import random
 
-# Counter damage on a successful block, as a fraction of the BLOCKER's own
-# attack stat (never the incoming hit). Keep this proportional to the
-# defender's power so blocking a heavy hitter doesn't reflect huge damage.
-COUNTER_ATK_FRACTION = 0.15
+# Counter damage on a successful block, as a fraction of the hit that was blocked.
+COUNTER_HIT_FRACTION = 0.5
+# Block chance at equal ATK/DEF, and its limits. Scales with (DEF / ATK) ** 0.5.
+BLOCK_BASE_CHANCE = 0.50
+BLOCK_MIN_CHANCE  = 0.25
+BLOCK_MAX_CHANCE  = 0.85
+# A successful dodge powers up your next attack by this much.
+DODGE_BONUS_MULT = 1.5
 
 # Damage scaling.
 #  DAMAGE_SCALE      — global flat multiplier on all damage (tune to slow/speed fights).
@@ -196,8 +200,8 @@ def _roll_dodge(defender, attacker, move):
 def _roll_block(defender, attacker):
     if _eff_fruit_id(defender) == "bari":  # Bari Bari — blocks never fail
         return True, 100
-    delta   = (_eff_def(defender) - _eff_atk(attacker)) * 3
-    chance  = max(10, min(90, 50 + delta)) / 100
+    ratio  = _eff_def(defender) / max(_eff_atk(attacker), 1)
+    chance = max(BLOCK_MIN_CHANCE, min(BLOCK_MAX_CHANCE, BLOCK_BASE_CHANCE * ratio ** 0.5))
     return random.random() < chance, round(chance * 100)
 
 def _roll_escape(escaper, pursuer):
@@ -208,6 +212,14 @@ def _roll_escape(escaper, pursuer):
     return random.random() < chance, round(chance * 100)
 
 # ── Damage calculation ────────────────────────────────────────────────────────
+
+def _raw_damage(attacker, defender, move):
+    """A move's unblocked damage with no rolls. Used to size block counters."""
+    ratio = _eff_atk(attacker) / max(_eff_def(defender), 1)
+    base  = MOVE_DMG_BASE * _move_dmg_mult(move.get("power", 3)) * (ratio ** ATK_DEF_EXPONENT) * DAMAGE_SCALE
+    e_mod = _elemental_mod(move.get("element", _eff_type1(attacker)), _eff_type1(defender))
+    p_mod = _passive_physical_mod(move.get("attack_type", "blunt"), _eff_type2(defender), haki=attacker.get("haki", False))
+    return base * e_mod * p_mod
 
 def _calculate_damage(attacker, defender, move, is_blocking=False, allow_crit=True):
     attack_type = move.get("attack_type", "blunt")
@@ -353,6 +365,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
     if action == "attack":
         if move_name == FLAIL_MOVE:
             actor.pop("charging", None)
+            actor.pop("dodge_bonus", None)
             lines.append(random.choice(FLAIL_LINES).format(name=actor["name"]))
             return lines
 
@@ -374,6 +387,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 if ok:
                     lines.append(f"{target['name']} evades!")
                     target["priority_next_turn"] = True
+                    target["dodge_bonus"] = True
                     return lines
                 else:
                     lines.append(f"{target['name']} couldn't evade!")
@@ -385,6 +399,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
         # consume charge — applies regardless of hit, miss, or dodge
         charge_mult = 2.0 if actor.pop("charging", False) else 1.0
+        dodge_mult  = DODGE_BONUS_MULT if actor.pop("dodge_bonus", False) else 1.0
+        atk_mult    = charge_mult * dodge_mult
+        atk_tag     = (" ⚡ Charged!" if charge_mult > 1.0 else "") + (" 💨 Follow-up!" if dodge_mult > 1.0 else "")
 
         # hp cost on use — triggers regardless of hit/miss/dodge
         hp_cost = move.get("hp_cost", 0)
@@ -398,6 +415,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
             if ok:
                 lines.append(f"{target['name']} dodges {actor['name']}'s {move['name']}!")
                 target["priority_next_turn"] = True
+                target["dodge_bonus"] = True
                 return lines
             else:
                 lines.append(f"{target['name']} tried to dodge but couldn't!")
@@ -417,7 +435,10 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
             # ── single hit — roll block here, only for this path ──────────────
             is_blocking = (opp_action == "block")
-            if is_blocking:
+            if is_blocking and charge_mult > 1.0:
+                lines.append(f"→ The charged attack breaks through {target['name']}'s guard!")
+                is_blocking = False
+            elif is_blocking:
                 ok, pct = _roll_block(target, actor)
                 if ok:
                     block_str = f" with {target['block']}!" if target.get("block") else "!"
@@ -442,11 +463,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 if dmg == 0 and is_blocking:
                     lines.append(f"→ {target['name']} blocks the hit completely!")
                 elif dmg > 0:
-                    if charge_mult > 1.0:
-                        dmg = max(1, round(dmg * charge_mult))
+                    if atk_mult > 1.0:
+                        dmg = max(1, round(dmg * atk_mult))
                     target["hp"] = max(0, target["hp"] - dmg)
-                    charge_tag = " ⚡ Charged!" if charge_mult > 1.0 else ""
-                    lines.append(f"→{charge_tag} {target['name']} took **{dmg}** damage.")
+                    target["_hit_this_turn"] = True
+                    lines.append(f"→{atk_tag} {target['name']} took **{dmg}** damage.")
                     recoil = move.get("recoil", 0.0)
                     if recoil > 0:
                         recoil_dmg = max(1, round(dmg * recoil))
@@ -469,7 +490,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
                 # counter fires whenever block succeeded, even on full block
                 if is_blocking:
-                    counter_dmg = max(1, round(_eff_atk(target) * COUNTER_ATK_FRACTION))
+                    counter_dmg = max(1, round(_raw_damage(actor, target, move) * COUNTER_HIT_FRACTION))
                     actor["hp"] = max(0, actor["hp"] - counter_dmg)
                     lines.append(f"→ {target['name']} counters! **{counter_dmg}** damage.")
 
@@ -497,7 +518,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
             # Roll block once for the whole sequence.
             block_active = False
-            if opp_action == "block":
+            if opp_action == "block" and charge_mult > 1.0:
+                lines.append(f"→ The charged attack breaks through {target['name']}'s guard!")
+            elif opp_action == "block":
                 b_ok, b_pct = _roll_block(target, actor)
                 block_str = f" with {target['block']}!" if target.get("block") else "!"
                 if b_ok:
@@ -542,11 +565,11 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 lines.append("→ All hits missed!")
             else:
                 if total_dmg > 0:
-                    if charge_mult > 1.0:
-                        total_dmg = max(1, round(total_dmg * charge_mult))
+                    if atk_mult > 1.0:
+                        total_dmg = max(1, round(total_dmg * atk_mult))
                     target["hp"] = max(0, target["hp"] - total_dmg)
-                charge_tag = " ⚡ Charged!" if charge_mult > 1.0 else ""
-                summary = f"→{charge_tag} {landed}/{hits} connected"
+                    target["_hit_this_turn"] = True
+                summary = f"→{atk_tag} {landed}/{hits} connected"
                 if blocked_full:
                     summary += f", {blocked_full} blocked"
                 if total_dmg > 0:
@@ -562,7 +585,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
                 # counter fires if any hit was blocked (consistent with single-hit)
                 if any_blocked:
-                    counter_dmg = max(1, round(_eff_atk(target) * COUNTER_ATK_FRACTION))
+                    blocked_move = dict(move)
+                    blocked_move["power"] = move["power"] * scale * blocked_full / hits
+                    counter_dmg = max(1, round(_raw_damage(actor, target, blocked_move) * COUNTER_HIT_FRACTION))
                     actor["hp"] = max(0, actor["hp"] - counter_dmg)
                     lines.append(f"→ {target['name']} counters! **{counter_dmg}** damage.")
 
@@ -576,7 +601,7 @@ def _resolve_action(actor, target, action, move_name, opp_action):
 
     elif action == "charge":
         actor["charging"] = True
-        lines.append(f"⚡ {actor['name']} is charging up — next attack hits twice as hard!")
+        lines.append(f"⚡ {actor['name']} is charging up — next attack hits twice as hard and breaks guard!")
 
     elif action == "transform":
         target_form = move_name  # transform reuses the move slot for the target form
@@ -662,6 +687,8 @@ def resolve_turn(state, action_a, action_b):
 
     state["turn"] += 1
     log = [f"**── Turn {state['turn']} ──**"]
+    fa.pop("_hit_this_turn", None)
+    fb.pop("_hit_this_turn", None)
 
     # This turn's move speed drives evasion + initiative. Only an attacking
     # fighter projects their move's speed; blockers/dodgers/etc. weave at 1.
@@ -735,6 +762,11 @@ def resolve_turn(state, action_a, action_b):
         log += _resolve_action(second, first, act_s, move_s, opp_s)
     elif not second.get("escaped"):
         log.append(f"{second['name']} was knocked out before they could act!")
+
+    # getting hit on the turn you charge breaks the charge
+    for fighter, act in ((fa, act_a), (fb, act_b)):
+        if act == "charge" and fighter.pop("_hit_this_turn", False) and fighter.pop("charging", False):
+            log.append(f"💥 {fighter['name']}'s charge is broken!")
 
     # ── burn DoT ─────────────────────────────────────────────────────────────
     for fighter in (fa, fb):
