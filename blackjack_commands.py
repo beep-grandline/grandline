@@ -108,33 +108,45 @@ def _cards(cards):
 
 # ── Display ───────────────────────────────────────────────────────────────────
 
-def _embed(t):
-    lines = [f"**{t['status']}**"] if t.get("status") else []
+def _money(x):
+    return f"-฿{-x:,}" if x < 0 else f"฿{x:,}"
+
+
+def _player_line(s, status):
+    return f"**{s['name']}** ({_money(s['start'])} → {_money(s['start'] + s['net'])}) — {status}"
+
+
+def _sections(t):
+    """Returns (top text, dealer text, players text). Dealer is empty before the deal."""
+    top = [f"### 🎰 Blackjack — Round {max(t['round'], 1)}"]
+    if t.get("status"):
+        top.append(f"**{t['status']}**")
+    dealer, players = [], []
     if t["phase"] == "betting":
         for s in t["seats"]:
-            lines.append(f"**{s['name']}** — ฿{s['next_bet']:,}")
+            players.append(f"**{s['name']}** — ฿{s['next_bet']:,}")
     else:
         if t["phase"] == "playing":
             hole = app_emojis.EMOJIS.get("joker", "🃏")
-            lines += [f"**Dealer** — {_show_total(t['dealer'][:1])}", f"# {_cards(t['dealer'][:1])} {hole}"]
+            dealer = [f"**Dealer** — {_show_total(t['dealer'][:1])}", f"# {_cards(t['dealer'][:1])} {hole}"]
             seats = t["seats"]
         else:
-            lines += [f"**Dealer** — {_show_total(t['dealer'])}", f"# {_cards(t['dealer'])}"]
+            dealer = [f"**Dealer** — {_show_total(t['dealer'])}", f"# {_cards(t['dealer'])}"]
             seats = t["played"]
         for s in seats:
             if not s["hands"]:
-                lines.append(f"**{s['name']}** — waiting")
+                players.append(f"**{s['name']}** — waiting")
                 continue
             for h in s["hands"]:
                 status = _show_total(h["cards"])
                 if "result" in h:
                     status += f" · {h['result']}"
-                lines += [f"**{s['name']}** — {status}", f"# {_cards(h['cards'])}"]
+                players += [_player_line(s, status), f"# {_cards(h['cards'])}"]
     if t.get("closed"):
-        lines.append("Table closed.")
+        players.append("Table closed.")
     elif t["phase"] in ("betting", "results"):
-        lines.append("Press **Join** to join the table.")
-    return discord.Embed(title=f"🎰 Blackjack — Round {max(t['round'], 1)}", description="\n".join(lines))
+        players.append("Press **Join** to join the table.")
+    return "\n".join(top), "\n".join(dealer), "\n".join(players)
 
 
 BUTTONS = {
@@ -146,14 +158,25 @@ BUTTONS = {
 }
 
 
-def _view(t):
-    if t.get("closed"):
-        return None
-    view = discord.ui.View(timeout=None)
-    for label, style, action in BUTTONS[t["phase"]]:
-        button = discord.ui.Button(label=label, style=style)
-        button.callback = _callback(t["cid"], action)
-        view.add_item(button)
+def _view(t, buttons=True):
+    """The whole table message: a container with a bar between dealer and players, then buttons."""
+    top, dealer, players = _sections(t)
+    view = discord.ui.LayoutView(timeout=None)
+    if buttons and t["phase"] == "playing" and t["turn"] is not None and not t.get("closed"):
+        view.add_item(discord.ui.TextDisplay(f"<@{t['seats'][t['turn']]['uid']}>"))
+    box = discord.ui.Container(discord.ui.TextDisplay(top))
+    if dealer:
+        box.add_item(discord.ui.TextDisplay(dealer))
+        box.add_item(discord.ui.Separator())
+    box.add_item(discord.ui.TextDisplay(players))
+    if buttons and not t.get("closed"):
+        row = discord.ui.ActionRow()
+        for label, style, action in BUTTONS[t["phase"]]:
+            button = discord.ui.Button(label=label, style=style)
+            button.callback = _callback(t["cid"], action)
+            row.add_item(button)
+        box.add_item(row)
+    view.add_item(box)
     return view
 
 
@@ -164,15 +187,12 @@ def _callback(cid, action):
 
 
 async def _render(t, new=False):
-    content = None
-    if t["phase"] == "playing" and t["turn"] is not None and not t.get("closed"):
-        content = f"<@{t['seats'][t['turn']]['uid']}>"
     old = MESSAGES[t["cid"]]
     if new:
-        await old.edit(view=None)
-        MESSAGES[t["cid"]] = await old.channel.send(content=content, embed=_embed(t), view=_view(t))
+        await old.edit(view=_view(t, buttons=False))   # freeze the previous round
+        MESSAGES[t["cid"]] = await old.channel.send(view=_view(t))
     else:
-        await old.edit(content=content, embed=_embed(t), view=_view(t))
+        await old.edit(view=_view(t))
 
 
 # ── Game flow (always called with the table lock held) ────────────────────────
@@ -274,9 +294,11 @@ def _settle(t):
                 pay, result = bet, "Push"
             if pay:
                 db.add_berry(s["uid"], pay)
+            s["net"] += pay - bet
             s["staked"] -= bet
             h["result"] = result
-    t["played"] = [{"name": s["name"], "hands": s["hands"]} for s in t["seats"] if s["hands"]]
+    t["played"] = [{"name": s["name"], "hands": s["hands"], "start": s["start"], "net": s["net"]}
+                   for s in t["seats"] if s["hands"]]
     _save(t)
 
 
@@ -310,7 +332,7 @@ async def _join(t, user, bet):
     if not db.remove_berry(uid, bet):
         return "You don't have enough berries."
     t["seats"].append({"uid": uid, "name": user.display_name, "bet": bet, "next_bet": bet,
-                       "staked": bet, "hands": [], "current_hand": 0})
+                       "staked": bet, "hands": [], "current_hand": 0, "start": bet, "net": 0})
     _save(t)
     await _render(t)
     if t["phase"] == "playing":
@@ -467,11 +489,11 @@ async def blackjack_cmd(interaction: discord.Interaction, bet: int):
             "cid": cid, "round": 0, "phase": "betting", "step": 0, "idle": 0, "turn": None,
             "shoe": _new_shoe(), "dealer": [], "played": [],
             "seats": [{"uid": uid, "name": interaction.user.display_name, "bet": bet, "next_bet": bet,
-                       "staked": bet, "hands": [], "current_hand": 0}],
+                       "staked": bet, "hands": [], "current_hand": 0, "start": bet, "net": 0}],
         }
         TABLES[cid] = t
         _save(t)
-        await interaction.response.send_message(embed=_embed(t), view=_view(t))
+        await interaction.response.send_message(view=_view(t))
         sent = await interaction.original_response()
         MESSAGES[cid] = await interaction.channel.fetch_message(sent.id)   # bot-owned message: no 15 min edit limit
         _schedule(t, BET_WINDOW, _start_round)
