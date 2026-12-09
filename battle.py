@@ -13,7 +13,7 @@ BLOCK_BASE_CHANCE = 0.50
 BLOCK_MIN_CHANCE  = 0.25
 BLOCK_MAX_CHANCE  = 0.85
 # Phoenix fruit users heal this much HP at the end of every turn.
-PHOENIX_REGEN = 10
+PHOENIX_REGEN = 20
 # A successful dodge powers up your next attack by this much.
 DODGE_BONUS_MULT = 1.5
 
