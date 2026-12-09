@@ -54,7 +54,8 @@ def load_islands():
 
 
 def get_island(name: str) -> Optional[dict]:
-    return _islands.get(name)
+    """Looks an island up by name, ignoring capitals."""
+    return next((v for k, v in _islands.items() if k.lower() == (name or "").lower()), None)
 
 
 def get_all() -> dict:

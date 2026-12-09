@@ -231,7 +231,7 @@ def step_toward_log_pose(crew_id):
         from map_render import _cache, _load_map
         _load_map()
         origins = _cache.get("origins", {})
-        target  = origins.get(log_pose)
+        target  = next((o for n, o in origins.items() if n.lower() == log_pose.lower()), None)
     except Exception:
         target = None
 

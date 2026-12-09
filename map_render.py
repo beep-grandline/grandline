@@ -1228,14 +1228,13 @@ def render_map(uid: str, radius: int = 10, view_radius: int = None,
     log_pose_targets = []
     crew = db.get_crew(player["crew_id"]) if player["crew_id"] else None
     if crew:
-        target_name = crew["log_pose"] or game.DEFAULT_LOG_POSE
-        island_data = islands_mod.get_island(target_name)
-        tq = island_data["q"] if island_data else None
-        tr = island_data["r"] if island_data else None
+        target_name = (crew["log_pose"] or game.DEFAULT_LOG_POSE).lower()
+        # island positions come from the map itself (the editor's island origins)
+        tq, tr = next(((oq, orr) for n, (oq, orr) in origins.items() if n.lower() == target_name), (None, None))
         if tq is not None and tr is not None:
             # Only draw arrow if no tiles of the target island are in the viewport
             target_visible = any(
-                n == target_name
+                n.lower() == target_name
                 for (q2, r2), n in nearby_name.items()
                 if _hex_distance(q2, r2, pq, pr) <= view_radius
             )
