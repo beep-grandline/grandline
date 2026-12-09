@@ -12,6 +12,8 @@ COUNTER_HIT_FRACTION = 0.5
 BLOCK_BASE_CHANCE = 0.50
 BLOCK_MIN_CHANCE  = 0.25
 BLOCK_MAX_CHANCE  = 0.85
+# Phoenix fruit users heal this much HP at the end of every turn.
+PHOENIX_REGEN = 10
 # A successful dodge powers up your next attack by this much.
 DODGE_BONUS_MULT = 1.5
 
@@ -781,6 +783,13 @@ def resolve_turn(state, action_a, action_b):
             else:
                 remaining.append(eff)
         fighter["status_effects"] = remaining
+
+    # Phoenix fruit: flat regen every turn (doesn't revive a knocked-out fighter)
+    for fighter in (fa, fb):
+        if fighter.get("fruit_id") == "phnx" and 0 < fighter["hp"] < fighter["max_hp"]:
+            heal = min(PHOENIX_REGEN, fighter["max_hp"] - fighter["hp"])
+            fighter["hp"] += heal
+            log.append(f"🔥 {fighter['name']} regenerates in blue flames! (+{heal} HP)")
 
     # end conditions
     a_escaped = fa.get("escaped")
