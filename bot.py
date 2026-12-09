@@ -42,7 +42,7 @@ import app_emojis
 from slots_commands import slots_cmd
 bot.tree.add_command(slots_cmd)
 import blackjack_commands
-bot.tree.add_command(blackjack_commands.blackjack_group)
+bot.tree.add_command(blackjack_commands.blackjack_cmd)
 from inventory_commands import inventory_cmd, eat_cmd
 bot.tree.add_command(inventory_cmd)
 bot.tree.add_command(eat_cmd)

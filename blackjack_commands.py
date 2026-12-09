@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  blackjack_commands.py  ·  /blackjack start, /blackjack join — multiplayer table
+#  blackjack_commands.py  ·  /blackjack — multiplayer table
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import asyncio
@@ -128,17 +128,18 @@ def _embed(t):
             for h in s["hands"]:
                 status = _show_total(h["cards"])
                 if "result" in h:
-                    status += f" · {h['result']} · ฿{s['balance']:,}"
+                    status += f" · {h['result']}"
                 lines += [f"**{s['name']}** — {status}", f"# {_cards(h['cards'])}"]
     if t.get("closed"):
         lines.append("Table closed.")
     elif t["phase"] in ("betting", "results"):
-        lines.append("Use `/blackjack join` to join the table.")
+        lines.append("Press **Join** to join the table.")
     return discord.Embed(title=f"🎰 Blackjack — Round {max(t['round'], 1)}", description="\n".join(lines))
 
 
 BUTTONS = {
-    "betting": [("Deal Now", discord.ButtonStyle.success, "deal"), ("Leave", discord.ButtonStyle.secondary, "leave")],
+    "betting": [("Join", discord.ButtonStyle.success, "join"), ("Deal Now", discord.ButtonStyle.primary, "deal"),
+                ("Leave", discord.ButtonStyle.secondary, "leave")],
     "playing": [("Hit", discord.ButtonStyle.primary, "hit"), ("Stand", discord.ButtonStyle.secondary, "stand")],
     "results": [("Join", discord.ButtonStyle.success, "join"), ("Bet Again", discord.ButtonStyle.primary, "again"),
                 ("Change Bet", discord.ButtonStyle.secondary, "change"), ("Leave", discord.ButtonStyle.secondary, "leave")],
@@ -266,10 +267,7 @@ def _settle(t):
                 db.add_berry(s["uid"], pay)
             s["staked"] -= bet
             h["result"] = result
-        if s["hands"]:
-            s["balance"] = db.get_berry(s["uid"]) or 0
-    t["played"] = [{"name": s["name"], "hands": s["hands"], "balance": s.get("balance", 0)}
-                   for s in t["seats"] if s["hands"]]
+    t["played"] = [{"name": s["name"], "hands": s["hands"]} for s in t["seats"] if s["hands"]]
     _save(t)
 
 
@@ -366,7 +364,7 @@ async def _press(interaction: discord.Interaction, cid, action):
         if action == "join" and seated:
             await interaction.response.send_message("You're already at the table.", ephemeral=True)
         elif action == "change" and not seated:
-            await interaction.response.send_message("You're not at this table. Use `/blackjack join` to join.", ephemeral=True)
+            await interaction.response.send_message("You're not at this table. Press Join to join.", ephemeral=True)
         else:
             await interaction.response.send_modal(BetModal(cid, action))
         return
@@ -394,7 +392,7 @@ async def _press(interaction: discord.Interaction, cid, action):
 
         seat = _seat(t, uid)
         if not seat:
-            await interaction.response.send_message("You're not at this table. Use `/blackjack join` to join.", ephemeral=True)
+            await interaction.response.send_message("You're not at this table. Press Join to join.", ephemeral=True)
             return
 
         if action == "deal":
@@ -436,21 +434,15 @@ async def _press(interaction: discord.Interaction, cid, action):
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
-blackjack_group = discord.app_commands.Group(
-    name="blackjack",
-    description="Multiplayer blackjack",
-    guild_ids=[GUILD_ID],
-)
-
-
-@blackjack_group.command(name="start", description="Open a blackjack table in this channel")
+@discord.app_commands.command(name="blackjack", description="Open a blackjack table in this channel")
 @discord.app_commands.describe(bet="How many berries to bet")
-async def blackjack_start(interaction: discord.Interaction, bet: int):
+@discord.app_commands.guilds(GUILD_ID)
+async def blackjack_cmd(interaction: discord.Interaction, bet: int):
     cid = str(interaction.channel_id)
     uid = str(interaction.user.id)
     async with _lock(cid):
         if cid in TABLES:
-            await interaction.response.send_message("There's already a table here. Use `/blackjack join` to join.", ephemeral=True)
+            await interaction.response.send_message("There's already a table here. Press Join on it to join.", ephemeral=True)
             return
         if bet <= 0:
             await interaction.response.send_message("Bet at least ฿1.", ephemeral=True)
@@ -471,15 +463,3 @@ async def blackjack_start(interaction: discord.Interaction, bet: int):
         MESSAGES[cid] = await interaction.channel.fetch_message(sent.id)   # bot-owned message: no 15 min edit limit
         _schedule(t, BET_WINDOW, _start_round)
 
-
-@blackjack_group.command(name="join", description="Join the blackjack table in this channel")
-@discord.app_commands.describe(bet="How many berries to bet")
-async def blackjack_join(interaction: discord.Interaction, bet: int):
-    cid = str(interaction.channel_id)
-    async with _lock(cid):
-        t = TABLES.get(cid)
-        if not t:
-            await interaction.response.send_message("No table here. Use `/blackjack start` to open one.", ephemeral=True)
-            return
-        msg = await _join(t, interaction.user, bet)
-    await interaction.response.send_message(msg, ephemeral=True)
