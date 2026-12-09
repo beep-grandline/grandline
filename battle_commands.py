@@ -267,7 +267,8 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
             if fid.startswith("npc:"):
                 continue
             rolls  = game.WIN_GROWTH_ROLLS if winner_key == side_key else game.LOSS_GROWTH_ROLLS
-            gained = game.apply_growth(fid, rolls, mult)
+            opp    = state["fighters"]["b" if side_key == "a" else "a"]
+            gained = game.apply_growth(fid, rolls, mult * game.opponent_growth_mult(f, opp))
             if gained:
                 parts = ", ".join(f"{labels[s]} +{n}" for s, n in gained.items())
                 growth_lines.append(f"**{f['name']}**: {parts}")

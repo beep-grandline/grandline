@@ -46,13 +46,15 @@ RECOVERY_MEAL_HOURS  = 4      # how long a recovery meal lasts
 # Stat growth: a percentage of the stat early (fast start), a flat cap in the
 # middle (linear), then shrinking toward STAT_MAX (levels off).
 STAT_MAX          = 1000
-STAT_GROWTH_PCT   = 0.10   # early gains: 10% of the current stat...
-STAT_GROWTH_FLOOR = 2      # ...plus this flat amount
-STAT_GROWTH_CAP   = 12     # mid-game: never more than this per gain
+STAT_GROWTH_PCT   = 0.03   # early gains: 3% of the current stat...
+STAT_GROWTH_FLOOR = 1      # ...plus this flat amount
+STAT_GROWTH_CAP   = 6      # mid-game: never more than this per gain
 STAT_TAPER_ZONE   = 300    # gains shrink over the last N points before STAT_MAX
 GROWTH_STATS      = ("atk", "defense", "spd")
 WIN_GROWTH_ROLLS  = 2      # stat gains for the winner of a battle
 LOSS_GROWTH_ROLLS = 1      # for the loser, or both sides on a draw
+OPPONENT_MULT_MIN = 0.1    # gains vs a much weaker opponent bottom out here
+OPPONENT_MULT_MAX = 1.5    # gains vs a much stronger opponent top out here
 ESCAPE_FULL_TURNS = 5      # escape battles: gains scale up to full by this turn (turn 1 = nothing)
 
 
@@ -63,6 +65,13 @@ def stat_gain(value: int) -> int:
     raw  = min(STAT_GROWTH_PCT * value + STAT_GROWTH_FLOOR, STAT_GROWTH_CAP)
     raw *= min(1.0, (STAT_MAX - value) / STAT_TAPER_ZONE)
     return min(STAT_MAX - value, max(1, round(raw)))
+
+
+def opponent_growth_mult(me: dict, opponent: dict) -> float:
+    """(their total stats / my total stats) squared, clamped. Beating weaker players gives little."""
+    mine   = sum(me.get(s, 10) for s in GROWTH_STATS)
+    theirs = sum(opponent.get(s, 10) for s in GROWTH_STATS)
+    return max(OPPONENT_MULT_MIN, min(OPPONENT_MULT_MAX, (theirs / max(mine, 1)) ** 2))
 
 
 def apply_growth(player_id: str, rolls: int, mult: float = 1.0) -> dict:
