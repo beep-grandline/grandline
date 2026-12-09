@@ -48,6 +48,10 @@ def init_db():
             bounty      INTEGER DEFAULT 0
         );
 
+        CREATE TABLE IF NOT EXISTS defeated_npcs (
+            npc_id TEXT PRIMARY KEY
+        );
+
         CREATE TABLE IF NOT EXISTS battles (
             channel_id   TEXT PRIMARY KEY,
             fighter_a_id TEXT NOT NULL,
@@ -891,12 +895,20 @@ def set_log_pose(crew_id, island_name, pose_type="log"):
 
 # ── Full reset ────────────────────────────────────────────────────────────────
 
+def mark_npc_defeated(npc_id):
+    db.execute("INSERT OR IGNORE INTO defeated_npcs (npc_id) VALUES (?)", (npc_id,))
+    db.commit()
+
+def is_npc_defeated(npc_id):
+    return db.execute("SELECT 1 FROM defeated_npcs WHERE npc_id=?", (npc_id,)).fetchone() is not None
+
 def reset_all():
     """Wipes all player/crew/battle progress. Leaves the world (hexes, islands) intact."""
     db.executescript("""
         DELETE FROM players;
         DELETE FROM crews;
         DELETE FROM battles;
+        DELETE FROM defeated_npcs;
     """)
     db.commit()
 

@@ -256,6 +256,11 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
                 wq, wr = game.get_position(winner_id) if not winner_id.startswith("npc:") else (0, 0)
                 db.release_all_prisoners_of(loser_id, wq, wr)
 
+        # NPCs knocked out stay defeated for good
+        for f in state["fighters"].values():
+            if str(f["id"]).startswith("npc:") and f["hp"] <= 0:
+                db.mark_npc_defeated(str(f["id"])[4:])
+
         growth_lines = []
         labels = {"atk": "ATK", "defense": "DEF", "spd": "SPD"}
         mult = 1.0
@@ -781,6 +786,9 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
     npc_row = get_npc_by_id(npc_id)
     if not npc_row:
         await interaction.response.send_message("NPC not found.", ephemeral=True)
+        return
+    if db.is_npc_defeated(npc_row["id"]):
+        await interaction.response.send_message(f"{npc_row['name']} has already been defeated.", ephemeral=True)
         return
 
     a_data     = _build_fighter_data(player, interaction.user)
