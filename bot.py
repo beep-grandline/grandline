@@ -12,6 +12,7 @@ import asyncio
 import random
 from typing import Literal
 import csv
+import io
 
 # Configuration scripts
 from config import MY_GUILD, GUILD_ID, GAME_ADMIN, GAME_MOD
@@ -1873,6 +1874,39 @@ class ResetConfirmView(discord.ui.View):
         await interaction.response.edit_message(content="Reset cancelled.", view=self)
 
 
+@admin_group.command(name="players", description="Show player info: everyone, or every field for one player")
+@discord.app_commands.describe(user="Leave empty to list every player")
+async def admin_players(interaction: discord.Interaction, user: discord.User = None):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    if user:
+        row = db.get_player(str(user.id))
+        if not row:
+            await interaction.response.send_message(f"{user.display_name} has no player.", ephemeral=True)
+            return
+        text = "\n".join(f"{k}: {row[k]}" for k in row.keys())
+    else:
+        rows = db.db.execute(
+            "SELECT p.*, c.name AS crew_name FROM players p LEFT JOIN crews c ON c.id = p.crew_id ORDER BY p.name"
+        ).fetchall()
+        if not rows:
+            await interaction.response.send_message("No players.", ephemeral=True)
+            return
+        text = "\n".join(
+            f"{r['name']} ({r['id']}) | {r['role']} | crew: {r['crew_name'] or '-'} | "
+            f"฿{r['berry']:,} | bounty ฿{r['bounty']:,} | HP {r['hp']}/{r['max_hp']} | "
+            f"ATK {r['atk']} DEF {r['defense']} SPD {r['spd']} | at ({r['q']}, {r['r']})"
+            for r in rows
+        )
+    if len(text) <= 1900:
+        await interaction.response.send_message(f"```\n{text}\n```", ephemeral=True)
+    else:
+        await interaction.response.send_message(
+            file=discord.File(io.BytesIO(text.encode()), filename="players.txt"), ephemeral=True
+        )
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -1895,6 +1929,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin rolepicker",   "Used only to refresh the rolepicker."),
         ("/admin recalcmoves",  "Recompute all player moves with the current keyword formula."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
+        ("/admin players",      "Show all players, or every field for one player."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
