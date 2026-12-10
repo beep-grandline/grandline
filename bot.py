@@ -1907,6 +1907,53 @@ async def admin_players(interaction: discord.Interaction, user: discord.User = N
         )
 
 
+def _shop_weapons():
+    """Weapons from data/items.csv as (id, name, price, keywords). Rows without a price are skipped."""
+    out = []
+    with open("data/items.csv", newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            price = (row.get("price") or "").replace("$", "").replace(",", "").strip()
+            if row.get("category") == "weapon" and price.isdigit():
+                kw = [row["effect"]] if row.get("effect") else []
+                out.append((row["id"], row["name"], int(price), kw))
+    return out
+
+
+class ShopView(discord.ui.View):
+    def __init__(self, items):
+        super().__init__(timeout=None)
+        for item_id, name, price, kw in items:
+            btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{item_id}")
+            btn.callback = self._buy(name, price, kw)
+            self.add_item(btn)
+
+    def _buy(self, name, price, kw):
+        async def callback(interaction: discord.Interaction):
+            pid = str(interaction.user.id)
+            if not db.get_player(pid):
+                await interaction.response.send_message("You don't have a player yet.", ephemeral=True)
+                return
+            if not db.remove_berry(pid, price):
+                await interaction.response.send_message(
+                    f"Not enough berries. {name.title()} costs ฿{price:,}, you have ฿{db.get_berry(pid):,}.",
+                    ephemeral=True)
+                return
+            db.add_inventory_item(pid, name, 1, kw)
+            await interaction.response.send_message(
+                f"Bought **{name.title()}** for ฿{price:,}. You have ฿{db.get_berry(pid):,} left.", ephemeral=True)
+        return callback
+
+
+@admin_group.command(name="shop", description="Test shop: buy weapons from items.csv")
+async def admin_shop(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    items = _shop_weapons()
+    embed = discord.Embed(title="Weapon Shop", description="\n".join(f"**{n.title()}** · ฿{p:,}" for _, n, p, _ in items))
+    await interaction.response.send_message(embed=embed, view=ShopView(items))
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -1930,6 +1977,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin recalcmoves",  "Recompute all player moves with the current keyword formula."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
+        ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
