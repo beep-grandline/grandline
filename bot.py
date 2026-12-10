@@ -1907,22 +1907,28 @@ async def admin_players(interaction: discord.Interaction, user: discord.User = N
         )
 
 
-def _shop_weapons():
-    """Weapons from data/items.csv as (id, name, price, keywords). Rows without a price are skipped."""
+DIAL_SHOP_IMAGE = "https://static.wikia.nocookie.net/onepiece/images/5/56/Dials_Infobox.png/revision/latest?cb=20230806202214"
+
+
+def _shop_items(category):
+    """Items of one category from data/items.csv as (id, name, price, keywords). Rows without a price are skipped."""
     out = []
     with open("data/items.csv", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             price = (row.get("price") or "").replace("$", "").replace(",", "").strip()
-            if row.get("category") == "weapon" and price.isdigit():
+            if row.get("category") == category and price.isdigit():
                 kw = [row["effect"]] if row.get("effect") else []
                 out.append((row["id"], row["name"], int(price), kw))
     return out
 
 
 class ShopView(discord.ui.LayoutView):
-    def __init__(self, items):
+    def __init__(self, title, items, image=None):
         super().__init__(timeout=None)
-        box = discord.ui.Container(discord.ui.TextDisplay("## Weapon Shop"))
+        box = discord.ui.Container()
+        if image:
+            box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(image)))
+        box.add_item(discord.ui.TextDisplay(f"## {title}"))
         for i in range(0, len(items), 5):
             row = discord.ui.ActionRow()
             for item_id, name, price, kw in items[i:i + 5]:
@@ -1954,7 +1960,15 @@ async def admin_shop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView(_shop_weapons()))
+    await interaction.response.send_message(view=ShopView("Weapon Shop", _shop_items("weapon")))
+
+
+@admin_group.command(name="dialshop", description="Test shop: buy dials from items.csv")
+async def admin_dialshop(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=ShopView("Dial Shop", _shop_items("dial"), DIAL_SHOP_IMAGE))
 
 
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
@@ -1981,6 +1995,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
+        ("/admin dialshop",     "Test shop: buy dials from items.csv."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
