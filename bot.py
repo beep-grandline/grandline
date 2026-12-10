@@ -1919,13 +1919,18 @@ def _shop_weapons():
     return out
 
 
-class ShopView(discord.ui.View):
+class ShopView(discord.ui.LayoutView):
     def __init__(self, items):
         super().__init__(timeout=None)
-        for item_id, name, price, kw in items:
-            btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{item_id}")
-            btn.callback = self._buy(name, price, kw)
-            self.add_item(btn)
+        box = discord.ui.Container(discord.ui.TextDisplay("## Weapon Shop"))
+        for i in range(0, len(items), 5):
+            row = discord.ui.ActionRow()
+            for item_id, name, price, kw in items[i:i + 5]:
+                btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{item_id}")
+                btn.callback = self._buy(name, price, kw)
+                row.add_item(btn)
+            box.add_item(row)
+        self.add_item(box)
 
     def _buy(self, name, price, kw):
         async def callback(interaction: discord.Interaction):
@@ -1949,9 +1954,7 @@ async def admin_shop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    items = _shop_weapons()
-    embed = discord.Embed(title="Weapon Shop", description="\n".join(f"**{n.title()}** · ฿{p:,}" for _, n, p, _ in items))
-    await interaction.response.send_message(embed=embed, view=ShopView(items))
+    await interaction.response.send_message(view=ShopView(_shop_weapons()))
 
 
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
