@@ -1907,7 +1907,7 @@ async def admin_players(interaction: discord.Interaction, user: discord.User = N
         )
 
 
-DIAL_SHOP_IMAGE = "https://static.wikia.nocookie.net/onepiece/images/5/56/Dials_Infobox.png/revision/latest?cb=20230806202214"
+DIAL_SHOP_IMAGE = "https://i.postimg.cc/Xj55WBbQ/image.png"
 
 
 def _shop_items(category):
@@ -1928,7 +1928,7 @@ class ShopView(discord.ui.LayoutView):
         box = discord.ui.Container()
         if image:
             box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(image)))
-        box.add_item(discord.ui.TextDisplay(f"## {title}"))
+        box.add_item(discord.ui.TextDisplay(title))
         for i in range(0, len(items), 5):
             row = discord.ui.ActionRow()
             for item_id, name, price, kw in items[i:i + 5]:
@@ -1960,7 +1960,7 @@ async def admin_shop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView("Weapon Shop", _shop_items("weapon")))
+    await interaction.response.send_message(view=ShopView("## Weapon Shop", _shop_items("weapon")))
 
 
 @admin_group.command(name="dialshop", description="Test shop: buy dials from items.csv")
@@ -1968,7 +1968,7 @@ async def admin_dialshop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView("Dial Shop", _shop_items("dial"), DIAL_SHOP_IMAGE))
+    await interaction.response.send_message(view=ShopView("## Welcome to the\n# DIAL SHOP ON LOVELY STREET", _shop_items("dial"), DIAL_SHOP_IMAGE))
 
 
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
