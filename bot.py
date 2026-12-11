@@ -263,6 +263,12 @@ async def on_message(message: discord.Message):
     if message.guild and ("deeznuts" in lowered or "deez nuts" in lowered) \
             and any(r.name == "Dictator" for r in message.author.roles):
         await message.reply("heh... good one lord slimu...")
+    if "who has the hakos" in lowered:
+        rows = db.db.execute("SELECT id FROM players WHERE inventory LIKE '%hakos%'").fetchall()
+        if rows:
+            await message.reply(" ".join(f"<@{r['id']}>" for r in rows))
+        else:
+            await message.reply("Nobody has the hakos.")
     words = set(message.content.lower().split())
     if words & _MUSIC_WORDS:
         await message.channel.send("🎵")
