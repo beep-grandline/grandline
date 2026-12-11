@@ -1916,32 +1916,38 @@ async def admin_players(interaction: discord.Interaction, user: discord.User = N
 DIAL_SHOP_IMAGE = "https://i.postimg.cc/Xj55WBbQ/image.png"
 
 
-def _shop_items(category):
-    """Items of one category from data/items.csv as (id, name, price, keywords). Rows without a price are skipped."""
+def _shop_items(category, category2=None):
+    """Items of one category from data/items.csv as (id, name, price, keywords). Rows without a price are skipped.
+    If category2 is given, only rows with that category2 ("" means blank)."""
     out = []
     with open("data/items.csv", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             price = (row.get("price") or "").replace("$", "").replace(",", "").strip()
-            if row.get("category") == category and price.isdigit():
+            if row.get("category") == category and price.isdigit() \
+                    and (category2 is None or (row.get("category2") or "") == category2):
                 kw = [row["effect"]] if row.get("effect") else []
                 out.append((row["id"], row["name"], int(price), kw))
     return out
 
 
 class ShopView(discord.ui.LayoutView):
-    def __init__(self, title, items, image=None):
+    def __init__(self, title, sections, image=None):
+        """sections: list of (heading or None, items)."""
         super().__init__(timeout=None)
         box = discord.ui.Container()
         if image:
             box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(image)))
         box.add_item(discord.ui.TextDisplay(title))
-        for i in range(0, len(items), 5):
-            row = discord.ui.ActionRow()
-            for item_id, name, price, kw in items[i:i + 5]:
-                btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{item_id}")
-                btn.callback = self._buy(name, price, kw)
-                row.add_item(btn)
-            box.add_item(row)
+        for heading, items in sections:
+            if heading:
+                box.add_item(discord.ui.TextDisplay(heading))
+            for i in range(0, len(items), 5):
+                row = discord.ui.ActionRow()
+                for item_id, name, price, kw in items[i:i + 5]:
+                    btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{heading}:{item_id}")
+                    btn.callback = self._buy(name, price, kw)
+                    row.add_item(btn)
+                box.add_item(row)
         self.add_item(box)
 
     def _buy(self, name, price, kw):
@@ -1966,7 +1972,7 @@ async def admin_shop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView("## Weapon Shop", _shop_items("weapon")))
+    await interaction.response.send_message(view=ShopView("## Weapon Shop", [(None, _shop_items("weapon"))]))
 
 
 @admin_group.command(name="dialshop", description="Test shop: buy dials from items.csv")
@@ -1974,7 +1980,10 @@ async def admin_dialshop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView("## Welcome to the\n# DIAL SHOP ON LOVELY STREET", _shop_items("dial"), DIAL_SHOP_IMAGE))
+    await interaction.response.send_message(view=ShopView(
+        "## Welcome to the\n# DIAL SHOP ON LOVELY STREET",
+        [("## Utility", _shop_items("dial", "")), ("## Weapon", _shop_items("dial", "weapon"))],
+        DIAL_SHOP_IMAGE))
 
 
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
