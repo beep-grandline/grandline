@@ -1926,8 +1926,31 @@ def _shop_items(category, category2=None):
             if row.get("category") == category and price.isdigit() \
                     and (category2 is None or (row.get("category2") or "") == category2):
                 kw = [row["effect"]] if row.get("effect") else []
-                out.append((row["id"], row["name"], int(price), kw))
+                out.append((row["name"], row["name"], int(price), kw))
     return out
+
+
+async def _buy_item(interaction: discord.Interaction, name, price, kw):
+    """Takes the price from the clicker's berries and adds one of the item to their inventory."""
+    pid = str(interaction.user.id)
+    label = name.title().replace(" Of ", " of ")
+    if not db.get_player(pid):
+        await interaction.response.send_message("You don't have a player yet.", ephemeral=True)
+        return
+    if not db.remove_berry(pid, price):
+        await interaction.response.send_message(
+            f"Not enough berries. {label} costs ฿{price:,}, you have ฿{db.get_berry(pid):,}.",
+            ephemeral=True)
+        return
+    db.add_inventory_item(pid, name, 1, kw)
+    await interaction.response.send_message(
+        f"Bought **{label}** for ฿{price:,}. You have ฿{db.get_berry(pid):,} left.", ephemeral=True)
+
+
+def _buy_callback(name, price, kw):
+    async def callback(interaction: discord.Interaction):
+        await _buy_item(interaction, name, price, kw)
+    return callback
 
 
 class ShopView(discord.ui.LayoutView):
@@ -1945,26 +1968,11 @@ class ShopView(discord.ui.LayoutView):
                 row = discord.ui.ActionRow()
                 for item_id, name, price, kw in items[i:i + 5]:
                     btn = discord.ui.Button(label=f"{name.title()} · ฿{price:,}", custom_id=f"shop:{heading}:{item_id}")
-                    btn.callback = self._buy(name, price, kw)
+                    btn.callback = _buy_callback(name, price, kw)
                     row.add_item(btn)
                 box.add_item(row)
         self.add_item(box)
 
-    def _buy(self, name, price, kw):
-        async def callback(interaction: discord.Interaction):
-            pid = str(interaction.user.id)
-            if not db.get_player(pid):
-                await interaction.response.send_message("You don't have a player yet.", ephemeral=True)
-                return
-            if not db.remove_berry(pid, price):
-                await interaction.response.send_message(
-                    f"Not enough berries. {name.title()} costs ฿{price:,}, you have ฿{db.get_berry(pid):,}.",
-                    ephemeral=True)
-                return
-            db.add_inventory_item(pid, name, 1, kw)
-            await interaction.response.send_message(
-                f"Bought **{name.title()}** for ฿{price:,}. You have ฿{db.get_berry(pid):,} left.", ephemeral=True)
-        return callback
 
 
 @admin_group.command(name="shop", description="Test shop: buy weapons from items.csv")
@@ -1986,13 +1994,16 @@ async def admin_dialshop(interaction: discord.Interaction):
         DIAL_SHOP_IMAGE))
 
 
+MILK_ITEMS = ["gallon of milk", "pint of milk", "cup of milk"]
+
+
 class MilkStandView(discord.ui.LayoutView):
     def __init__(self):
         super().__init__(timeout=None)
+        food = {name: (price, kw) for _, name, price, kw in _shop_items("food")}
+        self.milk = {n: food[n] for n in MILK_ITEMS if n in food}
         select = discord.ui.Select(placeholder="Choose your milk…", options=[
-            discord.SelectOption(label="Gallon of milk"),
-            discord.SelectOption(label="Pint of milk"),
-            discord.SelectOption(label="Cup of milk"),
+            discord.SelectOption(label=f"{n.capitalize()} · ฿{p:,}", value=n) for n, (p, _) in self.milk.items()
         ])
         select.callback = self._picked
         self.add_item(discord.ui.Container(
@@ -2002,10 +2013,12 @@ class MilkStandView(discord.ui.LayoutView):
         ))
 
     async def _picked(self, interaction: discord.Interaction):
-        await interaction.response.defer()   # format test only, no effect
+        name = interaction.data["values"][0]
+        price, kw = self.milk[name]
+        await _buy_item(interaction, name, price, kw)
 
 
-@admin_group.command(name="milkstand", description="Test: Moda's Milk Stand dropdown layout")
+@admin_group.command(name="milkstand", description="Test shop: buy milk from items.csv")
 async def admin_milkstand(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
@@ -2038,7 +2051,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
-        ("/admin milkstand",    "Test: Moda's Milk Stand dropdown layout."),
+        ("/admin milkstand",    "Test shop: buy milk from items.csv."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
