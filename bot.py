@@ -1986,6 +1986,33 @@ async def admin_dialshop(interaction: discord.Interaction):
         DIAL_SHOP_IMAGE))
 
 
+class MilkStandView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        select = discord.ui.Select(placeholder="Choose your milk…", options=[
+            discord.SelectOption(label="Gallon of milk"),
+            discord.SelectOption(label="Pint of milk"),
+            discord.SelectOption(label="Cup of milk"),
+        ])
+        select.callback = self._picked
+        self.add_item(discord.ui.Container(
+            discord.ui.MediaGallery(discord.MediaGalleryItem("https://i.postimg.cc/8cXZhQY0/image.png")),
+            discord.ui.TextDisplay("# Moda's Milk Stand"),
+            discord.ui.ActionRow(select),
+        ))
+
+    async def _picked(self, interaction: discord.Interaction):
+        await interaction.response.defer()   # format test only, no effect
+
+
+@admin_group.command(name="milkstand", description="Test: Moda's Milk Stand dropdown layout")
+async def admin_milkstand(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=MilkStandView(), ephemeral=True)
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2011,6 +2038,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
+        ("/admin milkstand",    "Test: Moda's Milk Stand dropdown layout."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
     ]
