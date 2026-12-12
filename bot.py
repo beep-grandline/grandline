@@ -1988,34 +1988,71 @@ async def admin_dialshop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=ShopView(
-        "## Welcome to the\n# DIAL SHOP ON LOVELY STREET",
-        [("## Utility", _shop_items("dial", "")), ("## Weapon", _shop_items("dial", "weapon"))],
-        DIAL_SHOP_IMAGE))
+    await interaction.response.send_message(view=_dial_view(), ephemeral=True)
 
 
-MILK_ITEMS = ["gallon of milk", "pint of milk", "cup of milk"]
+MILK_ITEMS    = ["gallon of milk", "pint of milk", "cup of milk"]
+SPECIAL_DIALS = ["reject dial"]
 
 
-class MilkStandView(discord.ui.LayoutView):
-    def __init__(self):
+def _all_items():
+    """Every row of data/items.csv as {name: (category, category2, price or None, keywords)}."""
+    out = {}
+    with open("data/items.csv", newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if not row.get("name"):
+                continue
+            price = (row.get("price") or "").replace("$", "").replace(",", "").strip()
+            kw = [row["effect"]] if row.get("effect") else []
+            out[row["name"]] = (row.get("category") or "", row.get("category2") or "",
+                                int(price) if price.isdigit() else None, kw)
+    return out
+
+
+class DropdownShopView(discord.ui.LayoutView):
+    """A boxed shop: image, title, then one dropdown per section. sections: [(placeholder, [item names])]."""
+    def __init__(self, title, image, sections):
         super().__init__(timeout=None)
-        food = {name: (price, kw) for _, name, price, kw in _shop_items("food")}
-        self.milk = {n: food[n] for n in MILK_ITEMS if n in food}
-        select = discord.ui.Select(placeholder="Choose your milk…", options=[
-            discord.SelectOption(label=f"{n.capitalize()} · ฿{p:,}", value=n) for n, (p, _) in self.milk.items()
-        ])
-        select.callback = self._picked
-        self.add_item(discord.ui.Container(
-            discord.ui.MediaGallery(discord.MediaGalleryItem("https://i.postimg.cc/8cXZhQY0/image.png")),
-            discord.ui.TextDisplay("# Moda's Milk Stand"),
-            discord.ui.ActionRow(select),
-        ))
+        self.items = _all_items()
+        box = discord.ui.Container(
+            discord.ui.MediaGallery(discord.MediaGalleryItem(image)),
+            discord.ui.TextDisplay(title),
+        )
+        for placeholder, names in sections:
+            options = []
+            for n in names:
+                price = self.items[n][2]
+                tag = f"฿{price:,}" if price is not None else "not for sale"
+                options.append(discord.SelectOption(label=f"{n.title().replace(' Of ', ' of ')} · {tag}", value=n))
+            if options:
+                select = discord.ui.Select(placeholder=placeholder, options=options)
+                select.callback = self._picked
+                box.add_item(discord.ui.ActionRow(select))
+        self.add_item(box)
 
     async def _picked(self, interaction: discord.Interaction):
         name = interaction.data["values"][0]
-        price, kw = self.milk[name]
+        _, _, price, kw = self.items[name]
+        if price is None:
+            await interaction.response.send_message(f"{name.title()} isn't for sale yet.", ephemeral=True)
+            return
         await _buy_item(interaction, name, price, kw)
+
+
+def _milk_view():
+    return DropdownShopView("# Moda's Milk Stand", "https://i.postimg.cc/8cXZhQY0/image.png",
+                            [("Choose your milk…", [n for n in MILK_ITEMS if n in _all_items()])])
+
+
+def _dial_view():
+    items = _all_items()
+    dials = [n for n, (cat, _, price, _) in items.items() if cat == "dial" and n not in SPECIAL_DIALS and price is not None]
+    return DropdownShopView(
+        "## Welcome to the\n# DIAL SHOP ON LOVELY STREET", DIAL_SHOP_IMAGE, [
+            ("Utility", [n for n in dials if items[n][1] == ""]),
+            ("Weapon",  [n for n in dials if items[n][1] == "weapon"]),
+            ("Special", [n for n in SPECIAL_DIALS if n in items]),
+        ])
 
 
 @admin_group.command(name="milkstand", description="Test shop: buy milk from items.csv")
@@ -2023,7 +2060,7 @@ async def admin_milkstand(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=MilkStandView(), ephemeral=True)
+    await interaction.response.send_message(view=_milk_view(), ephemeral=True)
 
 
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
