@@ -2011,12 +2011,13 @@ def _all_items():
 
 class DropdownShopView(discord.ui.LayoutView):
     """A boxed shop: image, title, then one dropdown per section. sections: [(placeholder, [item names])]."""
-    def __init__(self, title, image, sections):
+    def __init__(self, title, image, sections, colour=None):
         super().__init__(timeout=None)
         self.items = _all_items()
         box = discord.ui.Container(
             discord.ui.MediaGallery(discord.MediaGalleryItem(image)),
             discord.ui.TextDisplay(title),
+            accent_colour=colour,
         )
         for placeholder, names in sections:
             options = []
@@ -2041,7 +2042,8 @@ class DropdownShopView(discord.ui.LayoutView):
 
 def _milk_view():
     return DropdownShopView("# Moda's Milk Stand", "https://i.postimg.cc/8cXZhQY0/image.png",
-                            [("Choose your milk…", [n for n in MILK_ITEMS if n in _all_items()])])
+                            [("Choose your milk…", [n for n in MILK_ITEMS if n in _all_items()])],
+                            colour=0xFFF5D6)   # cream
 
 
 def _dial_view():
@@ -2052,7 +2054,7 @@ def _dial_view():
             ("Utility", [n for n in dials if items[n][1] == ""]),
             ("Weapon",  [n for n in dials if items[n][1] == "weapon"]),
             ("Special", [n for n in SPECIAL_DIALS if n in items]),
-        ])
+        ], colour=0x87CEEB)   # sky blue
 
 
 @admin_group.command(name="milkstand", description="Test shop: buy milk from items.csv")
