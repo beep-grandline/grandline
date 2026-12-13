@@ -1762,45 +1762,54 @@ async def admin_legacymoves(interaction: discord.Interaction):
     )
 
 
-@admin_group.command(name="recalcmoves", description="Recompute all player moves with the current keyword formula")
+@admin_group.command(name="recalcmoves", description="Update all player moves to the current format and weapon rules")
 async def admin_recalcmoves(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("Admin only.", ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
 
-    from kit_commands import legacy_to_pool, build_pool_move, to_battle_dict
+    from kit_commands import legacy_to_pool, build_pool_move, to_battle_dict, weapon_keywords
 
     players = db.db.execute("SELECT id FROM players").fetchall()
     total_moves = 0
     total_players = 0
     skipped = 0
+    downgraded = 0
 
     for row in players:
         pid = row["id"]
         moves = db.get_player_moves(pid)
         if not moves:
             continue
+        unlocked = weapon_keywords(pid)
         updated = []
         player_changed = False
         for m in moves:
             name = m.get("name", "Move")
             # best-effort remap of any old move (keyword build or stats) to the pool model
             p, a, s, kws, _ = legacy_to_pool(m)
-            result = build_pool_move(name, p, a, s, kws)
+            # SLASH/PIERCE without the matching weapon becomes a blunt move
+            allowed = [k for k in kws if k not in ("SLASH", "PIERCE") or k in unlocked]
+            if len(allowed) < len(kws):
+                downgraded += 1
+            result = build_pool_move(name, p, a, s, allowed, unlocked)
             if result["errors"]:
                 updated.append(m)
                 skipped += 1
                 continue
-            updated.append(to_battle_dict(result))
-            total_moves += 1
-            player_changed = True
+            new = to_battle_dict(result)
+            updated.append(new)
+            if new != m:
+                total_moves += 1
+                player_changed = True
         if player_changed:
             db.set_player_moves(pid, updated)
             total_players += 1
 
     await interaction.followup.send(
         f"Recalculated **{total_moves}** moves across **{total_players}** players."
+        + (f" {downgraded} slash/pierce moves became blunt (no matching weapon)." if downgraded else "")
         + (f" Skipped {skipped} unconvertible moves." if skipped else ""),
         ephemeral=True,
     )
@@ -2085,7 +2094,7 @@ async def admin_help(interaction: discord.Interaction):
     )
     commands_list = [
         ("/admin rolepicker",   "Used only to refresh the rolepicker."),
-        ("/admin recalcmoves",  "Recompute all player moves with the current keyword formula."),
+        ("/admin recalcmoves",  "Update all player moves to the current format and weapon rules."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),

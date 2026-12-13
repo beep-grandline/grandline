@@ -90,6 +90,7 @@ def init_db():
         "ALTER TABLE players ADD COLUMN fruit_id     TEXT DEFAULT NULL",
         "ALTER TABLE players ADD COLUMN held_fruit_id TEXT DEFAULT NULL",
         "ALTER TABLE players ADD COLUMN inventory    TEXT DEFAULT NULL",
+        "ALTER TABLE players ADD COLUMN moves_json   TEXT DEFAULT NULL",
     ]:
         try:
             db.execute(sql)

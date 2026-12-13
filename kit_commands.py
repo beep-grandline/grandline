@@ -36,9 +36,27 @@ KEYWORDS = {
 }
 
 
-def build_pool_move(name, power, accuracy, speed, keywords):
+# Weapons (inventory item names) that unlock SLASH / PIERCE moves.
+SLASH_WEAPONS  = {"sword", "naginata", "scythe", "axe", "knife"}
+PIERCE_WEAPONS = {"spear", "pistol", "shotgun", "rifle"}
+
+
+def weapon_keywords(player_id):
+    """The weapon keywords this player's inventory unlocks: a set holding SLASH and/or PIERCE."""
+    names = {i["name"].lower() for i in db.get_inventory(player_id)}
+    out = set()
+    if names & SLASH_WEAPONS:
+        out.add("SLASH")
+    if names & PIERCE_WEAPONS:
+        out.add("PIERCE")
+    return out
+
+
+def build_pool_move(name, power, accuracy, speed, keywords, unlocked=None):
     """
     Build a move from three pool scores + keyword list.
+    unlocked: set of weapon keywords the player may use (from weapon_keywords);
+    None skips the weapon check (NPCs).
     Returns a result dict: name, stats, keywords, errors, warnings.
     """
     errors   = []
@@ -67,6 +85,12 @@ def build_pool_move(name, power, accuracy, speed, keywords):
             errors.append(f"Unknown keyword `{k}`.")
             continue
         if k in kws:
+            continue
+        if unlocked is not None and k == "SLASH" and k not in unlocked:
+            errors.append("`SLASH` needs a bladed weapon in your inventory (sword, naginata, scythe, axe or knife).")
+            continue
+        if unlocked is not None and k == "PIERCE" and k not in unlocked:
+            errors.append("`PIERCE` needs a piercing weapon in your inventory (spear, pistol, shotgun or rifle).")
             continue
         kws.append(k)
         e = KEYWORDS[k]
@@ -331,7 +355,7 @@ def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw):
     accuracy = _parse_int(acc_raw)
     speed    = _parse_int(speed_raw)
 
-    result = build_pool_move(name, power, accuracy, speed, keywords)
+    result = build_pool_move(name, power, accuracy, speed, keywords, weapon_keywords(uid))
     raws   = (name_raw, power_raw, acc_raw, speed_raw, kw_raw)
 
     if result["errors"]:
