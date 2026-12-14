@@ -129,8 +129,9 @@ async def on_ready():
     asyncio.create_task(prerender_all_flags())
     bot.add_view(RolePicker())
     bot.add_view(JobPicker())
-    bot.add_view(WeaponPicker())
     bot.add_view(FruitPicker())
+    bot.add_view(GameRolesView())
+    bot.add_view(ServerRolesView())
     await app_emojis.load(bot)
     print(f"Loaded {len(app_emojis.EMOJIS)} app emojis")
     bot.tree.clear_commands(guild=None)
@@ -1692,16 +1693,14 @@ admin_group = discord.app_commands.Group(
 )
 
 
-@admin_group.command(name="rolepicker", description="Post the role/job/weapon pickers")
+@admin_group.command(name="rolepicker", description="Post the game roles and server roles pickers")
 async def admin_rolepicker(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
-    await interaction.channel.send("# Choose Your Allegiance!", view=RolePicker())
-    await interaction.channel.send("# Choose Your Job!", view=JobPicker())
-    await interaction.channel.send("# Choose Your Weapon!", view=WeaponPicker())
-    await interaction.channel.send("# Grab a Devil Fruit!", view=FruitPicker())
+    await interaction.channel.send(view=GameRolesView())
+    await interaction.channel.send(view=ServerRolesView())
     await interaction.followup.send("Posted!", ephemeral=True)
 
 
@@ -2115,6 +2114,65 @@ bot.tree.add_command(admin_group)
 
 ALLEGIANCE_ROLES = ["Pirate", "Marine"]
 JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
+GAMES_PING_ROLE  = "Game Pings"   # server role for "Get pinged for server games"
+SPOILER_ROLE     = "Spoilers"     # server role for the One Piece spoiler channel
+
+ALLEGIANCE_EMOJI = {"Pirate": "🏴‍☠️", "Marine": "⚓"}
+JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
+
+
+class GameRolesView(discord.ui.LayoutView):
+    """Persistent: allegiance and job dropdowns plus the fruit roll button."""
+    def __init__(self):
+        super().__init__(timeout=None)
+        allegiance = discord.ui.Select(custom_id="pick_allegiance", placeholder="Pick a side…", options=[
+            discord.SelectOption(label=r, value=r, emoji=ALLEGIANCE_EMOJI[r]) for r in ALLEGIANCE_ROLES])
+        allegiance.callback = lambda i: _assign_allegiance(i, i.data["values"][0])
+        job = discord.ui.Select(custom_id="pick_job", placeholder="Pick a job…", options=[
+            discord.SelectOption(label=r, value=r, emoji=JOB_EMOJI[r]) for r in JOB_ROLES])
+        job.callback = lambda i: _assign_job(i, i.data["values"][0])
+        fruit = discord.ui.Button(label="Roll a fruit!", emoji="🍎", style=discord.ButtonStyle.secondary,
+                                  custom_id="fruit_grab")
+        fruit.callback = _roll_fruit
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("# Game Roles"),
+            discord.ui.TextDisplay("## Choose your allegiance"),
+            discord.ui.ActionRow(allegiance),
+            discord.ui.TextDisplay("## Choose your job"),
+            discord.ui.ActionRow(job),
+            discord.ui.TextDisplay("## Grab a devil fruit\nYou can reroll after an hour."),
+            discord.ui.ActionRow(fruit),
+        ))
+
+
+class ServerRolesView(discord.ui.LayoutView):
+    """Persistent: buttons that toggle optional server roles."""
+    def __init__(self):
+        super().__init__(timeout=None)
+        games = discord.ui.Button(label="Get pinged for server games", style=discord.ButtonStyle.secondary,
+                                  custom_id="srv_games")
+        games.callback = lambda i: _toggle_role(i, GAMES_PING_ROLE)
+        spoilers = discord.ui.Button(label="Access the One Piece spoiler channel",
+                                     style=discord.ButtonStyle.secondary, custom_id="srv_spoilers")
+        spoilers.callback = lambda i: _toggle_role(i, SPOILER_ROLE)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("# Additional Server Roles"),
+            discord.ui.ActionRow(games, spoilers),
+        ))
+
+
+async def _toggle_role(interaction: discord.Interaction, role_name: str):
+    """Gives the role, or takes it away if they already have it."""
+    role = discord.utils.get(interaction.guild.roles, name=role_name)
+    if not role:
+        await interaction.response.send_message(f"Role '{role_name}' doesn't exist on this server.", ephemeral=True)
+        return
+    if role in interaction.user.roles:
+        await interaction.user.remove_roles(role)
+        await interaction.response.send_message(f"Removed the **{role_name}** role.", ephemeral=True)
+    else:
+        await interaction.user.add_roles(role)
+        await interaction.response.send_message(f"You now have the **{role_name}** role.", ephemeral=True)
 
 
 class RolePicker(discord.ui.View):
@@ -2155,30 +2213,6 @@ class JobPicker(discord.ui.View):
         await _assign_job(interaction, "Musician")
 
 
-class WeaponPicker(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="🗡️ Sword", style=discord.ButtonStyle.secondary, custom_id="weapon_sword")
-    async def sword(self, interaction: discord.Interaction, button: discord.ui.Button):
-        uid = str(interaction.user.id)
-        if not db.get_player(uid):
-            await interaction.response.send_message(
-                "Pick your allegiance from the role picker first.", ephemeral=True
-            )
-            return
-        inv = db.get_inventory(uid)
-        if any(item["name"].lower() == "sword" for item in inv):
-            await interaction.response.send_message(
-                "You already have a Sword.", ephemeral=True
-            )
-            return
-        db.add_inventory_item(uid, "Sword", qty=1, keywords=[])
-        await interaction.response.send_message(
-            "You received a **Sword**!", ephemeral=True
-        )
-
-
 class FruitPicker(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -2186,56 +2220,60 @@ class FruitPicker(discord.ui.View):
     @discord.ui.button(label="🍎 Grab a Fruit",
                        style=discord.ButtonStyle.secondary, custom_id="fruit_grab")
     async def grab(self, interaction: discord.Interaction, button: discord.ui.Button):
-        import random
-        from fruits import FRUITS, get_fruit_by_id
+        await _roll_fruit(interaction)
 
-        uid = str(interaction.user.id)
-        if not db.get_player(uid):
-            await interaction.response.send_message(
-                "Pick your allegiance from the role picker first.", ephemeral=True
-            )
-            return
 
-        # Once a fruit has been eaten, that's permanent — no more rolling.
-        if db.get_player_fruit(uid):
-            await interaction.response.send_message(
-                "You have already eaten a fruit.", ephemeral=True
-            )
-            return
+async def _roll_fruit(interaction: discord.Interaction):
+    import random
+    from fruits import FRUITS, get_fruit_by_id
 
-        # Otherwise allow one roll per hour.
-        import time
-        ROLL_COOLDOWN = 3600  # seconds
-        elapsed = time.time() - (db.get_last_fruit_roll(uid) or 0)
-        if elapsed < ROLL_COOLDOWN:
-            remaining = int(ROLL_COOLDOWN - elapsed)
-            mins, secs = divmod(remaining, 60)
-            wait = f"{mins}m {secs}s" if mins else f"{secs}s"
-            await interaction.response.send_message(
-                f"You can roll again in {wait}.", ephemeral=True
-            )
-            return
-
-        # roll a fruit that nobody else holds or has eaten
-        taken     = db.get_taken_fruit_ids()
-        available = [f for f in FRUITS if f.get("id") and f["id"] not in taken]
-        if not available:
-            await interaction.response.send_message(
-                "There are no Devil Fruits left to grab.", ephemeral=True
-            )
-            return
-
-        choice = random.choice(available)
-        db.set_held_fruit(uid, choice["id"])
-        db.set_last_fruit_roll(uid)   # start the 1-hour cooldown
-
-        jap = (choice.get("jap") or "").strip()
-        eng = (choice.get("eng") or "").strip()
-        name = jap or eng or choice["id"]
+    uid = str(interaction.user.id)
+    if not db.get_player(uid):
         await interaction.response.send_message(
-            f"You grabbed the **{name}** ({eng})! Use `/eat` to eat it.",
-            ephemeral=True,
+            "Pick your allegiance from the role picker first.", ephemeral=True
         )
+        return
+
+    # Once a fruit has been eaten, that's permanent — no more rolling.
+    if db.get_player_fruit(uid):
+        await interaction.response.send_message(
+            "You have already eaten a fruit.", ephemeral=True
+        )
+        return
+
+    # Otherwise allow one roll per hour.
+    import time
+    ROLL_COOLDOWN = 3600  # seconds
+    elapsed = time.time() - (db.get_last_fruit_roll(uid) or 0)
+    if elapsed < ROLL_COOLDOWN:
+        remaining = int(ROLL_COOLDOWN - elapsed)
+        mins, secs = divmod(remaining, 60)
+        wait = f"{mins}m {secs}s" if mins else f"{secs}s"
+        await interaction.response.send_message(
+            f"You can roll again in {wait}.", ephemeral=True
+        )
+        return
+
+    # roll a fruit that nobody else holds or has eaten
+    taken     = db.get_taken_fruit_ids()
+    available = [f for f in FRUITS if f.get("id") and f["id"] not in taken]
+    if not available:
+        await interaction.response.send_message(
+            "There are no Devil Fruits left to grab.", ephemeral=True
+        )
+        return
+
+    choice = random.choice(available)
+    db.set_held_fruit(uid, choice["id"])
+    db.set_last_fruit_roll(uid)   # start the 1-hour cooldown
+
+    jap = (choice.get("jap") or "").strip()
+    eng = (choice.get("eng") or "").strip()
+    name = jap or eng or choice["id"]
+    await interaction.response.send_message(
+        f"You grabbed the **{name}** ({eng})! Use `/eat` to eat it.",
+        ephemeral=True,
+    )
 
 
 async def _assign_allegiance(interaction: discord.Interaction, role_name: str):
