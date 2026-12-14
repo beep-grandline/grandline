@@ -2114,8 +2114,8 @@ bot.tree.add_command(admin_group)
 
 ALLEGIANCE_ROLES = ["Pirate", "Marine"]
 JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
-GAMES_PING_ROLE  = "Game Pings"   # server role for "Get pinged for server games"
-SPOILER_ROLE     = "Spoilers"     # server role for the One Piece spoiler channel
+GAMES_PING_ROLE  = "game ping"    # server role for "Get pinged for server games"
+SPOILER_ROLE     = "spoilers"     # server role for the One Piece spoiler channel
 
 ALLEGIANCE_EMOJI = {"Pirate": "🏴‍☠️", "Marine": "⚓"}
 JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
