@@ -2119,8 +2119,7 @@ async def admin_fixcaptain(interaction: discord.Interaction):
 
 
 WELCOME_CHANNEL_ID = 1493648587928895730   # #loguetown
-WELCOME_IMAGE = ("https://cdn.discordapp.com/attachments/1493648587928895730/1521265666898792569/IMG_3701.gif"
-                 "?ex=6b23020e&is=6b21b08e&hm=5afec39ee5c5890b2b391600abc987f689b5a29d61bd35ace2cf3c3d26255ab6")
+WELCOME_IMAGE = "https://tenor.com/qQ644AadzxA.gif"
 
 
 def _welcome_view(member):
@@ -2136,6 +2135,13 @@ def _welcome_view(member):
         discord.ui.MediaGallery(discord.MediaGalleryItem(WELCOME_IMAGE)),
     ))
     return view
+
+
+@bot.event
+async def on_member_join(member: discord.Member):
+    channel = member.guild.get_channel(WELCOME_CHANNEL_ID)
+    if channel:
+        await channel.send(view=_welcome_view(member))
 
 
 @admin_group.command(name="testwelcome", description="Send the welcome message to #loguetown with you as the new member")
