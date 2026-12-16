@@ -2118,6 +2118,39 @@ async def admin_fixcaptain(interaction: discord.Interaction):
     await interaction.followup.send("\n".join(lines), ephemeral=True)
 
 
+WELCOME_CHANNEL_ID = 1493648587928895730   # #loguetown
+WELCOME_IMAGE = ("https://cdn.discordapp.com/attachments/1493648587928895730/1521265666898792569/IMG_3701.gif"
+                 "?ex=6b23020e&is=6b21b08e&hm=5afec39ee5c5890b2b391600abc987f689b5a29d61bd35ace2cf3c3d26255ab6")
+
+
+def _welcome_view(member):
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(discord.ui.Container(
+        discord.ui.TextDisplay(f"## Welcome {member.mention}!! Have fun and enjoy plarping༄"),
+        discord.ui.TextDisplay(
+            "---> Channels for your journey\n"
+            "<#1507980360246366388>: General chat\n"
+            "<#1487680810135064727>: Pick your roles!\n"
+            "<#1521200304090255401>: Learn how to play the game!"
+        ),
+        discord.ui.MediaGallery(discord.MediaGalleryItem(WELCOME_IMAGE)),
+    ))
+    return view
+
+
+@admin_group.command(name="testwelcome", description="Send the welcome message to #loguetown with you as the new member")
+async def admin_testwelcome(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    channel = interaction.guild.get_channel(WELCOME_CHANNEL_ID)
+    if not channel:
+        await interaction.response.send_message("Can't find the welcome channel.", ephemeral=True)
+        return
+    await channel.send(view=_welcome_view(interaction.user))
+    await interaction.response.send_message(f"Sent to {channel.mention}.", ephemeral=True)
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2142,6 +2175,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
+        ("/admin testwelcome",  "Send the welcome message to #loguetown with you as the new member."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
         ("/admin milkstand",    "Test shop: buy milk from items.csv."),
