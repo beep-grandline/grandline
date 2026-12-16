@@ -2119,7 +2119,7 @@ async def admin_fixcaptain(interaction: discord.Interaction):
 
 
 WELCOME_CHANNEL_ID = 1493648587928895730   # #loguetown
-WELCOME_IMAGE = "https://tenor.com/qQ644AadzxA.gif"
+WELCOME_IMAGE = "https://c.tenor.com/wm5FP4rnArgAAAAC/tenor.gif"
 
 
 def _welcome_view(member):
