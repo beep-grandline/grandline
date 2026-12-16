@@ -1179,9 +1179,17 @@ async def gm_crew(interaction: discord.Interaction, name: str, captain: discord.
     db.upsert_crew(str(role.id), name, captain_id=str(captain.id))
     db.set_player_crew(str(captain.id), str(role.id))
     await captain.add_roles(role)
+    captain_role = _captain_role(interaction.guild)
+    if captain_role:
+        await captain.add_roles(captain_role)
     await interaction.followup.send(
         f"Crew **{name}** created with color `#{color}`! Captain: {captain.mention}"
     )
+
+
+def _captain_role(guild):
+    """The server's Captain role (any capitalization), or None."""
+    return discord.utils.find(lambda r: r.name.lower() == "captain", guild.roles)
 
 
 @gm_group.command(name="disband", description="Disband a crew")
@@ -1198,6 +1206,10 @@ async def gm_disband(interaction: discord.Interaction, name: str):
     role = interaction.guild.get_role(int(crew["id"]))
     if role:
         await role.delete()
+    captain_role = _captain_role(interaction.guild)
+    captain = interaction.guild.get_member(int(crew["captain_id"])) if crew["captain_id"] else None
+    if captain_role and captain and captain_role in captain.roles:
+        await captain.remove_roles(captain_role)
     db.delete_crew(crew["id"])
     await interaction.followup.send(f"Crew **{crew['name']}** has been disbanded.")
 
@@ -2073,6 +2085,39 @@ async def admin_milkstand(interaction: discord.Interaction):
     await interaction.response.send_message(view=_milk_view(), ephemeral=True)
 
 
+@admin_group.command(name="fixcaptain", description="Give the Captain role to every crew captain and remove it from everyone else")
+async def admin_fixcaptain(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    role = _captain_role(interaction.guild)
+    if not role:
+        await interaction.followup.send("There's no Captain role on this server.", ephemeral=True)
+        return
+    # player crews only; marine battleships also have a captain_id but aren't crews
+    captain_ids = {str(c["captain_id"]) for c in db.get_all_crews()
+                   if c["captain_id"] and not str(c["id"]).startswith("battleship:")}
+    added, removed = [], []
+    for cid in captain_ids:
+        member = interaction.guild.get_member(int(cid))
+        if member and role not in member.roles:
+            await member.add_roles(role)
+            added.append(member.display_name)
+    for member in list(role.members):
+        if str(member.id) not in captain_ids:
+            await member.remove_roles(role)
+            removed.append(member.display_name)
+    lines = [f"Captain role checked for {len(captain_ids)} crew captains."]
+    if added:
+        lines.append("Given to: " + ", ".join(added))
+    if removed:
+        lines.append("Removed from: " + ", ".join(removed))
+    if not added and not removed:
+        lines.append("Everything was already correct.")
+    await interaction.followup.send("\n".join(lines), ephemeral=True)
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2096,6 +2141,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin recalcmoves",  "Update all player moves to the current format and weapon rules."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
+        ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
         ("/admin milkstand",    "Test shop: buy milk from items.csv."),
