@@ -6,8 +6,8 @@ import discord
 import db
 from config import GUILD_ID
 
-BOUNTY_ROLES = {"Brannew", "Fleet Admiral", "Aide", "Admin"}   # may use /bounty
-SET_ROLES    = {"Brannew", "Fleet Admiral", "Admin"}           # may use /bounty set
+BOUNTY_ROLES = {"Bountyman", "Fleet Admiral", "Aide", "Admin"}   # may use /bounty
+SET_ROLES    = {"Bountyman", "Fleet Admiral", "Admin"}           # may use /bounty set
 PER_PAGE     = 10
 BOUNTY_CHANNEL_ID = 1583913454853562461   # every /bounty set is also posted here
 NO_PINGS     = discord.AllowedMentions.none()
