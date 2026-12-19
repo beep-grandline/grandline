@@ -52,6 +52,15 @@ def init_db():
             npc_id TEXT PRIMARY KEY
         );
 
+        CREATE TABLE IF NOT EXISTS bounty_log (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id  TEXT NOT NULL,
+            old_bounty INTEGER,
+            new_bounty INTEGER,
+            set_by     TEXT,
+            ts         REAL NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS battles (
             channel_id   TEXT PRIMARY KEY,
             fighter_a_id TEXT NOT NULL,
@@ -916,3 +925,33 @@ def reset_all():
 
 
 init_db()  # runs on import, creates tables if they don't exist
+
+
+# ── Bounties ──────────────────────────────────────────────────────────────────
+
+def set_bounty(player_id, amount, set_by):
+    """Sets a player's bounty and records the change. Returns the old bounty, or None if no such player."""
+    row = get_player(player_id)
+    if not row:
+        return None
+    old = row["bounty"] or 0
+    db.execute("UPDATE players SET bounty=? WHERE id=?", (amount, player_id))
+    db.execute(
+        "INSERT INTO bounty_log (player_id, old_bounty, new_bounty, set_by, ts) VALUES (?, ?, ?, ?, ?)",
+        (player_id, old, amount, set_by, time.time()),
+    )
+    db.commit()
+    return old
+
+
+def get_bounty_log():
+    """Every bounty change, newest first."""
+    return db.execute("SELECT * FROM bounty_log ORDER BY id DESC").fetchall()
+
+
+def get_bounty_list():
+    """Every player with their crew name, highest bounty first."""
+    return db.execute(
+        "SELECT p.id, p.bounty, c.name AS crew_name FROM players p "
+        "LEFT JOIN crews c ON c.id = p.crew_id ORDER BY p.bounty DESC, p.name"
+    ).fetchall()
