@@ -9,6 +9,7 @@ from config import GUILD_ID
 BOUNTY_ROLES = {"Brannew", "Fleet Admiral", "Aide", "Admin"}   # may use /bounty
 SET_ROLES    = {"Brannew", "Fleet Admiral", "Admin"}           # may use /bounty set
 PER_PAGE     = 10
+BOUNTY_CHANNEL_ID = 1583913454853562461   # every /bounty set is also posted here
 NO_PINGS     = discord.AllowedMentions.none()
 
 
@@ -91,8 +92,11 @@ async def bounty_set(interaction: discord.Interaction, user: discord.Member,
     if old is None:
         await interaction.response.send_message(f"{user.mention} isn't in the game.", ephemeral=True)
         return
-    await interaction.response.send_message(
-        f"{user.mention}'s bounty: ฿{old:,} → **฿{amount:,}**", ephemeral=True)
+    text = f"{user.mention}'s bounty: ฿{old:,} → **฿{amount:,}**"
+    await interaction.response.send_message(text, ephemeral=True)
+    channel = interaction.client.get_channel(BOUNTY_CHANNEL_ID)
+    if channel:
+        await channel.send(text, allowed_mentions=NO_PINGS)
 
 
 @bounty_group.command(name="log", description="Every bounty change, newest first")
@@ -104,7 +108,7 @@ async def bounty_log(interaction: discord.Interaction):
         for r in db.get_bounty_log()
     ]
     await interaction.response.send_message(
-        view=PagedView(interaction.user.id, "Bounty log", lines), allowed_mentions=NO_PINGS)
+        view=PagedView(interaction.user.id, "Bounty log", lines), allowed_mentions=NO_PINGS, ephemeral=True)
 
 
 @bounty_group.command(name="list", description="Every player's bounty, highest first")
@@ -116,4 +120,5 @@ async def bounty_list(interaction: discord.Interaction):
         for r in db.get_bounty_list()
     ]
     await interaction.response.send_message(
-        view=PagedView(interaction.user.id, "Bounty list", lines, numbered=True), allowed_mentions=NO_PINGS)
+        view=PagedView(interaction.user.id, "Bounty list", lines, numbered=True), allowed_mentions=NO_PINGS,
+        ephemeral=True)
