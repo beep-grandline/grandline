@@ -96,7 +96,7 @@ async def bounty_set(interaction: discord.Interaction, user: discord.Member,
     await interaction.response.send_message(text, ephemeral=True)
     channel = interaction.client.get_channel(BOUNTY_CHANNEL_ID)
     if channel:
-        await channel.send(text, allowed_mentions=NO_PINGS)
+        await channel.send(f"{text} (by {interaction.user.mention})", allowed_mentions=NO_PINGS)
 
 
 @bounty_group.command(name="log", description="Every bounty change, newest first")
