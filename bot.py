@@ -2133,6 +2133,19 @@ async def admin_testwelcome(interaction: discord.Interaction):
     await interaction.response.send_message(f"Sent to {channel.mention}.", ephemeral=True)
 
 
+@admin_group.command(name="moves", description="Working space for the new /moves kit box")
+async def admin_moves(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    from kit_commands import KitView
+    if not db.get_player(str(interaction.user.id)):
+        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=KitView(interaction.user), ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2158,6 +2171,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin testwelcome",  "Send the welcome message to #loguetown with you as the new member."),
+        ("/admin moves",        "Working space for the new /moves kit box."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
         ("/admin milkstand",    "Test shop: buy milk from items.csv."),

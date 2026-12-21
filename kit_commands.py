@@ -342,7 +342,7 @@ def _parse_int(raw):
         return None
 
 
-def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw):
+def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw, replace_name=None):
     """
     Validate and build a pool move from raw modal input.
     Returns (embed, view) — Edit button always; Add button when the move is valid.
@@ -365,7 +365,7 @@ def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw):
                         + "\n\nPress **Edit** to fix it. See `/kit help` for the rules.",
             color=0xe05555,
         )
-        return embed, MoveResultView(uid, *raws, addable=False)
+        return embed, MoveResultView(uid, *raws, addable=False, replace_name=replace_name)
 
     s = result["stats"]
     embed = discord.Embed(
@@ -378,6 +378,7 @@ def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw):
     view = MoveResultView(
         uid, *raws,
         addable=True, move_dict=move_dict, built=result, move_count=len(moves),
+        replace_name=replace_name,
     )
     return embed, view
 
@@ -385,10 +386,11 @@ def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw):
 class KitAddModal(discord.ui.Modal):
     def __init__(self, uid: str, name: str = "", power: str = "",
                  accuracy: str = "", speed: str = "", keywords: str = "",
-                 edit_existing: bool = False):
+                 edit_existing: bool = False, replace_name: str = None):
         super().__init__(title="Build a Move")
         self.uid           = uid
         self.edit_existing = edit_existing
+        self.replace_name  = replace_name   # editing this saved move instead of adding a new one
 
         self.name_input = discord.ui.TextInput(
             label="Move name", default=name, max_length=50, required=True,
@@ -423,7 +425,7 @@ class KitAddModal(discord.ui.Modal):
             )
             return
 
-        if not self.edit_existing and len(db.get_player_moves(self.uid)) >= MAX_MOVES:
+        if not self.edit_existing and not self.replace_name and len(db.get_player_moves(self.uid)) >= MAX_MOVES:
             await interaction.response.send_message(
                 f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Remove a move first with `/kit remove`.",
                 ephemeral=True,
@@ -433,7 +435,7 @@ class KitAddModal(discord.ui.Modal):
         embed, view = _render_move_result(
             self.uid, str(self.name_input.value), str(self.power_input.value),
             str(self.acc_input.value), str(self.speed_input.value),
-            str(self.kw_input.value),
+            str(self.kw_input.value), self.replace_name,
         )
         if self.edit_existing:
             await interaction.response.edit_message(content=None, embed=embed, view=view)
@@ -445,8 +447,9 @@ class MoveResultView(discord.ui.View):
     def __init__(self, uid: str, raw_name: str, raw_power: str, raw_acc: str,
                  raw_speed: str, raw_keywords: str,
                  addable: bool = False, move_dict: dict = None,
-                 built: dict = None, move_count: int = 0):
+                 built: dict = None, move_count: int = 0, replace_name: str = None):
         super().__init__(timeout=300)
+        self.replace_name = replace_name
         self.uid          = uid
         self.raw_name     = raw_name
         self.raw_power    = raw_power
@@ -458,6 +461,8 @@ class MoveResultView(discord.ui.View):
         self.move_count   = move_count
         if not addable:
             self.remove_item(self.confirm)
+        elif replace_name:
+            self.confirm.label = "Save changes"
 
     async def on_timeout(self):
         for child in self.children:
@@ -472,8 +477,29 @@ class MoveResultView(discord.ui.View):
         for child in self.children:
             child.disabled = True
 
-        # re-check slot count in case they spammed /kit add
         current = db.get_player_moves(self.uid)
+
+        if self.replace_name:
+            idx = next((i for i, m in enumerate(current) if m["name"].lower() == self.replace_name.lower()), None)
+            if idx is None:
+                await interaction.response.edit_message(
+                    content=f"**{self.replace_name}** isn't in your kit anymore.", embed=None, view=self)
+                return
+            if any(i != idx and m["name"].lower() == self.move_dict["name"].lower() for i, m in enumerate(current)):
+                await interaction.response.edit_message(
+                    content=f"You already have a move called **{self.move_dict['name']}**.", embed=None, view=self)
+                return
+            current[idx] = self.move_dict
+            db.set_player_moves(self.uid, current)
+            embed = discord.Embed(
+                title=f"✓  Saved: {self.move_dict['name']}  ·  `{self.move_dict['attack_type']}`",
+                description=_format_built(self.built),
+                color=0x2d9e5f,
+            )
+            await interaction.response.edit_message(content=None, embed=embed, view=self)
+            return
+
+        # re-check slot count in case they spammed /kit add
         if len(current) >= MAX_MOVES:
             await interaction.response.edit_message(
                 content=f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Remove a move first.",
@@ -512,6 +538,7 @@ class MoveResultView(discord.ui.View):
             speed=self.raw_speed,
             keywords=self.raw_keywords,
             edit_existing=True,
+            replace_name=self.replace_name,
         )
         await interaction.response.send_modal(modal)
 
@@ -561,3 +588,79 @@ async def kit_remove(interaction: discord.Interaction, name: str):
         f"Removed **{name}** from your kit. ({len(moves)}/{MAX_MOVES} moves)",
         ephemeral=True,
     )
+
+
+# ── Kit box (Components V2) — /admin moves working space, becomes /moves ──────
+
+def _compact_move(m):
+    """One-line summary of a stored move."""
+    pool = m.get("_pool") or {}
+    kws  = " ".join(k for k in m.get("_keywords", []) if k not in ("SLASH", "PIERCE"))
+    line = (f"**{m['name']}** · {m.get('attack_type', 'blunt')} · "
+            f"P{pool.get('power', '?')} A{pool.get('accuracy', '?')} S{pool.get('speed', '?')}")
+    return f"{line} · {kws}" if kws else line
+
+
+class KitView(discord.ui.LayoutView):
+    def __init__(self, member):
+        super().__init__(timeout=600)
+        self.member = member
+        self.uid    = str(member.id)
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        moves = db.get_player_moves(self.uid)
+        small = discord.SeparatorSpacing.small
+        box = discord.ui.Container(
+            discord.ui.TextDisplay(f"{self.member.mention}'s kit"),
+            discord.ui.Separator(spacing=small),
+        )
+        for m in moves:
+            edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
+            dele = discord.ui.Button(label="Delete", style=discord.ButtonStyle.danger)
+            edit.callback = self._edit_cb(m["name"])
+            dele.callback = self._delete_cb(m["name"])
+            box.add_item(discord.ui.TextDisplay(_compact_move(m)))
+            box.add_item(discord.ui.ActionRow(edit, dele))
+            box.add_item(discord.ui.Separator(spacing=small))
+        if len(moves) < MAX_MOVES:
+            add = discord.ui.Button(label="+ Add a move", style=discord.ButtonStyle.success)
+            add.callback = self._add
+            box.add_item(discord.ui.ActionRow(add))
+        self.add_item(box)
+
+    async def _mine(self, interaction):
+        if str(interaction.user.id) != self.uid:
+            await interaction.response.send_message("This isn't your kit.", ephemeral=True)
+            return False
+        return True
+
+    async def _add(self, interaction):
+        if await self._mine(interaction):
+            await interaction.response.send_modal(KitAddModal(self.uid))
+
+    def _edit_cb(self, name):
+        async def cb(interaction):
+            if not await self._mine(interaction):
+                return
+            m = next((x for x in db.get_player_moves(self.uid) if x["name"] == name), None)
+            if not m:
+                await interaction.response.send_message(f"**{name}** isn't in your kit anymore.", ephemeral=True)
+                return
+            pool = m.get("_pool") or {}
+            await interaction.response.send_modal(KitAddModal(
+                self.uid, name=m["name"], power=str(pool.get("power", "")),
+                accuracy=str(pool.get("accuracy", "")), speed=str(pool.get("speed", "")),
+                keywords=" ".join(m.get("_keywords", [])), replace_name=m["name"],
+            ))
+        return cb
+
+    def _delete_cb(self, name):
+        async def cb(interaction):
+            if not await self._mine(interaction):
+                return
+            db.remove_player_move(self.uid, name)
+            self._build()
+            await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
+        return cb
