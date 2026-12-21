@@ -48,9 +48,11 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
         else:
             lines.append(f"⚠️ **{npc['name']}** is here.")
 
+    my_crew = player["crew_id"] if player else None
     for p in players:
-        name = p["char_name"] or str(p["id"])
-        lines.append(f"⚠️ **{name}** is here.")
+        if my_crew and p["crew_id"] == my_crew:
+            continue   # crewmates never trigger the warning
+        lines.append(f"⚠️ <@{p['id']}> is here.")
 
     return "\n".join(lines)
 
