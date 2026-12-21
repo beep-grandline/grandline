@@ -116,6 +116,9 @@ class SlotsView(discord.ui.View):
 @discord.app_commands.guilds(GUILD_ID)
 async def slots_cmd(interaction: discord.Interaction, bet: int):
     uid = str(interaction.user.id)
+    if not db.get_setting("slots_open", True):
+        await interaction.response.send_message("Slots are closed right now.", ephemeral=True)
+        return
     if bet <= 0:
         await interaction.response.send_message("Bet at least ฿1.", ephemeral=True)
         return

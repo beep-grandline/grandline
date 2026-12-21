@@ -2130,10 +2130,13 @@ async def admin_testwelcome(interaction: discord.Interaction):
     await interaction.response.send_message(f"Sent to {channel.mention}.", ephemeral=True)
 
 
-# (setting key, label) per category, shown in /admin settings
+# (setting key, label, default) per category, shown in /admin settings
 SETTINGS = {
-    "Battle": [("proximity_battle", "Proximity battle")],
+    "Battle":    [("proximity_battle", "Proximity battle", False)],
+    "Minigames": [("blackjack_open", "Blackjack", True),
+                  ("slots_open",     "Slots",     True)],
 }
+SETTING_DEFAULTS = {key: default for items in SETTINGS.values() for key, _, default in items}
 
 
 class SettingsView(discord.ui.LayoutView):
@@ -2146,8 +2149,8 @@ class SettingsView(discord.ui.LayoutView):
         box = discord.ui.Container()
         for category, items in SETTINGS.items():
             box.add_item(discord.ui.TextDisplay(f"## {category}"))
-            for key, label in items:
-                on  = db.get_setting(key)
+            for key, label, default in items:
+                on  = db.get_setting(key, default)
                 btn = discord.ui.Button(label="Disable" if on else "Enable",
                                         style=discord.ButtonStyle.danger if on else discord.ButtonStyle.success)
                 btn.callback = self._toggle(key)
@@ -2159,7 +2162,7 @@ class SettingsView(discord.ui.LayoutView):
             if not is_admin(interaction):
                 await interaction.response.send_message("No permission.", ephemeral=True)
                 return
-            db.set_setting(key, not db.get_setting(key))
+            db.set_setting(key, not db.get_setting(key, SETTING_DEFAULTS[key]))
             self._build()
             await interaction.response.edit_message(view=self)
         return cb

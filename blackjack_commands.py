@@ -421,7 +421,9 @@ async def _press(interaction: discord.Interaction, cid, action):
 
     if action in ("join", "change"):
         seated = _seat(t, uid) is not None
-        if action == "join" and seated:
+        if action == "join" and not db.get_setting("blackjack_open", True):
+            await interaction.response.send_message("Blackjack is closed right now.", ephemeral=True)
+        elif action == "join" and seated:
             await interaction.response.send_message("You're already at the table.", ephemeral=True)
         elif action == "change" and not seated:
             await interaction.response.send_message("You're not at this table. Press Join to join.", ephemeral=True)
@@ -515,6 +517,9 @@ async def _press(interaction: discord.Interaction, cid, action):
 async def blackjack_cmd(interaction: discord.Interaction, bet: int):
     cid = str(interaction.channel_id)
     uid = str(interaction.user.id)
+    if not db.get_setting("blackjack_open", True):
+        await interaction.response.send_message("Blackjack is closed right now.", ephemeral=True)
+        return
     async with _lock(cid):
         if cid in TABLES:
             await interaction.response.send_message("There's already a table here. Press Join on it to join.", ephemeral=True)
