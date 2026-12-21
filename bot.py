@@ -47,7 +47,8 @@ bot.tree.add_command(blackjack_commands.blackjack_cmd)
 from inventory_commands import inventory_cmd, eat_cmd
 bot.tree.add_command(inventory_cmd)
 bot.tree.add_command(eat_cmd)
-from crew_commands import crew_group
+from crew_commands import crew_group, crew_name_autocomplete as _crew_name_autocomplete, \
+    all_ships_autocomplete as _all_ships_autocomplete
 bot.tree.add_command(crew_group)
 from bounty_commands import bounty_group
 bot.tree.add_command(bounty_group)
@@ -561,33 +562,6 @@ async def info_command(
 
 
 # ── Player commands ───────────────────────────────────────────────────────────
-
-async def _crew_name_autocomplete(interaction: discord.Interaction, current: str):
-    try:
-        crews = db.get_all_crews()
-        return [
-            discord.app_commands.Choice(name=c["name"], value=c["id"])
-            for c in crews
-            if current.lower() in c["name"].lower()
-            and (c["ship_type"] if "ship_type" in c.keys() else None) != "battleship"
-        ][:25]
-    except (discord.NotFound, Exception):
-        return []
-
-
-async def _all_ships_autocomplete(interaction: discord.Interaction, current: str):
-    """Like _crew_name_autocomplete but includes marine battleships."""
-    try:
-        crews = db.get_all_crews()
-        return [
-            discord.app_commands.Choice(name=c["name"], value=c["id"])
-            for c in crews
-            if current.lower() in c["name"].lower()
-        ][:25]
-    except (discord.NotFound, Exception):
-        return []
-
-
 
 @bot.tree.command(name="purse", description="Check how much money you have", guild=MY_GUILD)
 async def purse_cmd(interaction: discord.Interaction):

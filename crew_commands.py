@@ -155,6 +155,38 @@ def _crew_embed(crew_row, guild: discord.Guild) -> discord.Embed:
 
 # ── Crew command group ────────────────────────────────────────────────────────
 
+# ── Crew autocomplete (shared) ────────────────────────────────────────────────
+# Use on any command option that picks a crew:
+#     @discord.app_commands.autocomplete(crew=crew_name_autocomplete)
+# The choice's value is the crew id; look it up with db.get_crew(value).
+
+async def crew_name_autocomplete(interaction: discord.Interaction, current: str):
+    """Player crews matching what's typed (no marine battleships). Value is the crew id."""
+    try:
+        crews = db.get_all_crews()
+        return [
+            discord.app_commands.Choice(name=c["name"], value=c["id"])
+            for c in crews
+            if current.lower() in c["name"].lower()
+            and (c["ship_type"] if "ship_type" in c.keys() else None) != "battleship"
+        ][:25]
+    except (discord.NotFound, Exception):
+        return []
+
+
+async def all_ships_autocomplete(interaction: discord.Interaction, current: str):
+    """Like crew_name_autocomplete but includes marine battleships."""
+    try:
+        crews = db.get_all_crews()
+        return [
+            discord.app_commands.Choice(name=c["name"], value=c["id"])
+            for c in crews
+            if current.lower() in c["name"].lower()
+        ][:25]
+    except (discord.NotFound, Exception):
+        return []
+
+
 crew_group = discord.app_commands.Group(
     name="crew",
     description="Crew information and management",
@@ -198,9 +230,11 @@ async def crew_list(interaction: discord.Interaction):
 
 @crew_group.command(name="details", description="View a crew's details")
 @discord.app_commands.describe(name="Crew name (leave empty for your own crew)")
+@discord.app_commands.autocomplete(name=crew_name_autocomplete)
 async def crew_details(interaction: discord.Interaction, name: str = None):
     if name:
-        crew = db.get_crew_by_name(name)
+        # autocomplete sends the crew id; a typed name still works
+        crew = db.get_crew(name) or db.get_crew_by_name(name)
         if not crew:
             await interaction.response.send_message(
                 f"No crew named **{name}** found.", ephemeral=True
