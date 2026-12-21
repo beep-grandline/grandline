@@ -1,8 +1,9 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  cook_commands.py  ·  /cook cookbook (add/list/modify/delete) + /cook serve
+#  cook_commands.py  ·  /cookbook (recipe box) + /cook serve, /cook feed
 #  Add to bot.py:
-#      from cook_commands import cook_group
+#      from cook_commands import cook_group, cookbook_cmd
 #      bot.tree.add_command(cook_group)
+#      bot.tree.add_command(cookbook_cmd)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import time
@@ -50,11 +51,6 @@ cook_group = discord.app_commands.Group(
     guild_ids=[GUILD_ID],
 )
 
-cookbook_group = discord.app_commands.Group(
-    name="cookbook",
-    description="Manage your recipes",
-)
-cook_group.add_command(cookbook_group)
 
 
 # ── Shared autocomplete ───────────────────────────────────────────────────────
@@ -71,185 +67,7 @@ async def _recipe_autocomplete(interaction: discord.Interaction, current: str):
         return []
 
 
-# ── /cook cookbook add ────────────────────────────────────────────────────────
-
-@cookbook_group.command(name="add", description="Add a new signature dish to your cookbook")
-@discord.app_commands.describe(
-    name="Name of your dish",
-    type="What the meal does",
-    description="Flavor text shown when you serve it",
-    extra="Optional extra keyword",
-    url="Optional image URL for the dish",
-)
-@discord.app_commands.choices(
-    type=[discord.app_commands.Choice(name=t.title(), value=t) for t in MEAL_TYPES],
-    extra=[discord.app_commands.Choice(name=k.title(), value=k) for k in EXTRA_KEYWORDS],
-)
-async def cookbook_add(
-    interaction: discord.Interaction,
-    name: str,
-    type: str,
-    description: str,
-    extra: str = None,
-    url: str = None,
-):
-    try:
-        uid = str(interaction.user.id)
-        if not db.get_player(uid):
-            await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
-            return
-        if not _is_cook(interaction.user):
-            await interaction.response.send_message("Only a **Cook** can create recipes.", ephemeral=True)
-            return
-
-        recipes = db.get_recipes(uid)
-        if any(r["name"].lower() == name.lower() for r in recipes):
-            await interaction.response.send_message(
-                f"You already have a recipe called **{name}**.", ephemeral=True
-            )
-            return
-        if len(recipes) >= 25:
-            await interaction.response.send_message("Your cookbook is full (25 recipes).", ephemeral=True)
-            return
-
-        keywords = [type] + ([extra] if extra else [])
-        db.add_recipe(uid, {
-            "name":        name[:80],
-            "type":        type,
-            "keywords":    keywords,
-            "description": description[:300],
-            "url":         (url or "").strip(),
-        })
-        await interaction.response.send_message(
-            f"📖 **{name}** added to your cookbook — *{', '.join(k.upper() for k in keywords)}*.",
-            ephemeral=True,
-        )
-    except discord.NotFound:
-        pass
-
-
-# ── /cook cookbook list ───────────────────────────────────────────────────────
-
-@cookbook_group.command(name="list", description="View all your recipes")
-async def cookbook_list(interaction: discord.Interaction):
-    try:
-        uid     = str(interaction.user.id)
-        recipes = db.get_recipes(uid)
-        if not recipes:
-            await interaction.response.send_message(
-                "Your cookbook is empty. Add a dish with `/cook cookbook add`.", ephemeral=True
-            )
-            return
-
-        embed = discord.Embed(
-            title=f"📖 {interaction.user.display_name}'s Cookbook",
-            color=0xd98e32,
-        )
-        for r in recipes[:25]:
-            kw = ", ".join(k.upper() for k in r.get("keywords", []))
-            embed.add_field(
-                name=f"{r['name']}  ·  {kw}",
-                value=r.get("description") or "​",
-                inline=False,
-            )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-    except discord.NotFound:
-        pass
-
-
-# ── /cook cookbook modify ─────────────────────────────────────────────────────
-
-class ModifyModal(discord.ui.Modal):
-    def __init__(self, uid: str, recipe: dict):
-        super().__init__(title=f"Edit: {recipe['name'][:40]}")
-        self.uid    = uid
-        self.recipe = recipe
-
-        self.field_desc = discord.ui.TextInput(
-            label="Description",
-            default=recipe.get("description", ""),
-            max_length=300,
-            required=False,
-        )
-        self.field_url = discord.ui.TextInput(
-            label="Image URL",
-            default=recipe.get("url", ""),
-            max_length=500,
-            required=False,
-        )
-        self.add_item(self.field_desc)
-        self.add_item(self.field_url)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        db.update_recipe(self.uid, self.recipe["name"], {
-            "description": str(self.field_desc.value)[:300],
-            "url":         str(self.field_url.value).strip(),
-        })
-        await interaction.response.send_message(
-            f"✏️ **{self.recipe['name']}** updated.", ephemeral=True
-        )
-
-
-@cookbook_group.command(name="modify", description="Edit an existing recipe's description or image")
-@discord.app_commands.describe(dish="Recipe to edit")
-@discord.app_commands.autocomplete(dish=_recipe_autocomplete)
-async def cookbook_modify(interaction: discord.Interaction, dish: str):
-    try:
-        uid    = str(interaction.user.id)
-        recipe = next((r for r in db.get_recipes(uid) if r["name"].lower() == dish.lower()), None)
-        if not recipe:
-            await interaction.response.send_message(
-                "Recipe not found in your cookbook.", ephemeral=True
-            )
-            return
-        await interaction.response.send_modal(ModifyModal(uid=uid, recipe=recipe))
-    except discord.NotFound:
-        pass
-
-
-# ── /cook cookbook delete ─────────────────────────────────────────────────────
-
-class ConfirmDeleteView(discord.ui.View):
-    def __init__(self, uid: str, name: str):
-        super().__init__(timeout=60)
-        self.uid  = uid
-        self.name = name
-
-    @discord.ui.button(label="Delete", style=discord.ButtonStyle.danger)
-    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if str(interaction.user.id) != self.uid:
-            await interaction.response.send_message("Not your cookbook.", ephemeral=True)
-            return
-        db.delete_recipe(self.uid, self.name)
-        self.stop()
-        await interaction.response.edit_message(
-            content=f"🗑️ **{self.name}** deleted.", view=None
-        )
-
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
-    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.stop()
-        await interaction.response.edit_message(content="Cancelled.", view=None)
-
-
-@cookbook_group.command(name="delete", description="Remove a recipe from your cookbook")
-@discord.app_commands.describe(dish="Recipe to delete")
-@discord.app_commands.autocomplete(dish=_recipe_autocomplete)
-async def cookbook_delete(interaction: discord.Interaction, dish: str):
-    try:
-        uid    = str(interaction.user.id)
-        recipe = next((r for r in db.get_recipes(uid) if r["name"].lower() == dish.lower()), None)
-        if not recipe:
-            await interaction.response.send_message(
-                "Recipe not found in your cookbook.", ephemeral=True
-            )
-            return
-        view = ConfirmDeleteView(uid=uid, name=recipe["name"])
-        await interaction.response.send_message(
-            f"Delete **{recipe['name']}**? This can't be undone.", view=view, ephemeral=True
-        )
-    except discord.NotFound:
-        pass
+# (cookbook box is at the bottom of this file — /cookbook)
 
 
 # ── /cook serve ───────────────────────────────────────────────────────────────
@@ -317,7 +135,7 @@ async def cook_serve(interaction: discord.Interaction, dish: str):
         )
         if not recipe:
             await interaction.response.send_message(
-                "That dish isn't in your cookbook. Use `/cook cookbook add` to create it.", ephemeral=True
+                "That dish isn't in your cookbook. Add it with `/cookbook`.", ephemeral=True
             )
             return
 
@@ -397,7 +215,7 @@ async def cook_feed(interaction: discord.Interaction, dish: str, target: discord
         )
         if not recipe:
             await interaction.response.send_message(
-                "That dish isn't in your cookbook. Use `/cook cookbook add` to create it.", ephemeral=True
+                "That dish isn't in your cookbook. Add it with `/cookbook`.", ephemeral=True
             )
             return
 
@@ -424,3 +242,171 @@ async def cook_feed(interaction: discord.Interaction, dish: str, target: discord
     except discord.NotFound:
         pass
 
+
+
+# ── /cookbook — recipe box (Components V2) ────────────────────────────────────
+
+MAX_RECIPES      = 25
+RECIPES_PER_PAGE = 4    # a box holds at most 40 components; 4 recipes keeps well under
+
+
+def _recipe_text(r):
+    kw   = ", ".join(k.upper() for k in r.get("keywords", []))
+    text = f"**{r['name']}** · {kw}"
+    if r.get("description"):
+        text += f"\n*{r['description']}*"
+    return text
+
+
+class RecipeModal(discord.ui.Modal):
+    """Add a recipe, or edit one when `recipe` is given. Refreshes the cookbook box on submit."""
+    def __init__(self, box, recipe=None):
+        super().__init__(title=f"Edit: {recipe['name'][:40]}" if recipe else "Add a recipe")
+        self.box    = box
+        self.recipe = recipe
+        r     = recipe or {}
+        extra = next((k for k in r.get("keywords", []) if k in EXTRA_KEYWORDS), None)
+
+        self.name_input = discord.ui.TextInput(label="Name", default=r.get("name", ""), max_length=80)
+        self.type_select = discord.ui.Select(options=[
+            discord.SelectOption(label=t.title(), value=t, description=MEAL_TYPE_BLURB[t], default=t == r.get("type"))
+            for t in MEAL_TYPES])
+        self.extra_select = discord.ui.Select(required=False, min_values=0, options=[
+            discord.SelectOption(label=k.title(), value=k, default=k == extra) for k in EXTRA_KEYWORDS])
+        self.desc_input = discord.ui.TextInput(label="Description", style=discord.TextStyle.paragraph,
+                                               default=r.get("description", ""), max_length=300)
+        self.url_input  = discord.ui.TextInput(label="Image URL (optional)", default=r.get("url", ""),
+                                               max_length=500, required=False)
+        self.add_item(self.name_input)
+        self.add_item(discord.ui.Label(text="Meal type", component=self.type_select))
+        self.add_item(discord.ui.Label(text="Extra keyword (optional)", component=self.extra_select))
+        self.add_item(self.desc_input)
+        self.add_item(self.url_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        uid     = self.box.uid
+        name    = str(self.name_input.value).strip()[:80]
+        mtype   = self.type_select.values[0]
+        extra   = self.extra_select.values[0] if self.extra_select.values else None
+        recipes = db.get_recipes(uid)
+        old     = self.recipe["name"].lower() if self.recipe else None
+        if any(r["name"].lower() == name.lower() and r["name"].lower() != old for r in recipes):
+            await interaction.response.send_message(f"You already have a recipe called **{name}**.", ephemeral=True)
+            return
+        fields = {
+            "name":        name,
+            "type":        mtype,
+            "keywords":    [mtype] + ([extra] if extra else []),
+            "description": str(self.desc_input.value)[:300],
+            "url":         str(self.url_input.value).strip(),
+        }
+        if self.recipe:
+            db.update_recipe(uid, self.recipe["name"], fields)
+        else:
+            if len(recipes) >= MAX_RECIPES:
+                await interaction.response.send_message(f"Your cookbook is full ({MAX_RECIPES} recipes).", ephemeral=True)
+                return
+            db.add_recipe(uid, fields)
+            self.box.page = (len(recipes)) // RECIPES_PER_PAGE   # jump to the page with the new recipe
+        self.box.build()
+        await interaction.response.edit_message(view=self.box, allowed_mentions=discord.AllowedMentions.none())
+
+
+class CookbookView(discord.ui.LayoutView):
+    def __init__(self, member):
+        super().__init__(timeout=600)
+        self.member = member
+        self.uid    = str(member.id)
+        self.page   = 0
+        self.build()
+
+    def build(self):
+        self.clear_items()
+        recipes = db.get_recipes(self.uid)
+        pages   = max(1, -(-len(recipes) // RECIPES_PER_PAGE))
+        self.page = min(self.page, pages - 1)
+        small   = discord.SeparatorSpacing.small
+        box = discord.ui.Container(
+            discord.ui.TextDisplay(f"## {self.member.mention}'s cookbook"),
+            discord.ui.Separator(spacing=small),
+        )
+        start = self.page * RECIPES_PER_PAGE
+        for r in recipes[start:start + RECIPES_PER_PAGE]:
+            url = r.get("url") or ""
+            if url.startswith(("http://", "https://")):
+                box.add_item(discord.ui.Section(discord.ui.TextDisplay(_recipe_text(r)),
+                                                accessory=discord.ui.Thumbnail(url)))
+            else:
+                box.add_item(discord.ui.TextDisplay(_recipe_text(r)))
+            edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
+            dele = discord.ui.Button(label="Delete", style=discord.ButtonStyle.danger)
+            edit.callback = self._edit_cb(r["name"])
+            dele.callback = self._delete_cb(r["name"])
+            box.add_item(discord.ui.ActionRow(edit, dele))
+            box.add_item(discord.ui.Separator(spacing=small))
+
+        row = discord.ui.ActionRow()
+        if len(recipes) < MAX_RECIPES:
+            add = discord.ui.Button(label="+ Add a recipe", style=discord.ButtonStyle.success)
+            add.callback = self._add
+            row.add_item(add)
+        if pages > 1:
+            prev = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, disabled=self.page == 0)
+            nxt  = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, disabled=self.page >= pages - 1)
+            prev.callback = lambda i: self._turn(i, -1)
+            nxt.callback  = lambda i: self._turn(i, 1)
+            row.add_item(prev)
+            row.add_item(nxt)
+        if row.children:
+            box.add_item(row)
+        self.add_item(box)
+
+    async def _mine(self, interaction):
+        if str(interaction.user.id) != self.uid:
+            await interaction.response.send_message("This isn't your cookbook.", ephemeral=True)
+            return False
+        return True
+
+    async def _add(self, interaction):
+        if not await self._mine(interaction):
+            return
+        if not _is_cook(interaction.user):
+            await interaction.response.send_message("Only a **Cook** can create recipes.", ephemeral=True)
+            return
+        await interaction.response.send_modal(RecipeModal(self))
+
+    async def _turn(self, interaction, step):
+        if await self._mine(interaction):
+            self.page += step
+            self.build()
+            await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
+
+    def _edit_cb(self, name):
+        async def cb(interaction):
+            if not await self._mine(interaction):
+                return
+            recipe = next((r for r in db.get_recipes(self.uid) if r["name"] == name), None)
+            if not recipe:
+                await interaction.response.send_message(f"**{name}** isn't in your cookbook anymore.", ephemeral=True)
+                return
+            await interaction.response.send_modal(RecipeModal(self, recipe))
+        return cb
+
+    def _delete_cb(self, name):
+        async def cb(interaction):
+            if not await self._mine(interaction):
+                return
+            db.delete_recipe(self.uid, name)
+            self.build()
+            await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
+        return cb
+
+
+@discord.app_commands.command(name="cookbook", description="View and edit your recipes")
+@discord.app_commands.guilds(GUILD_ID)
+async def cookbook_cmd(interaction: discord.Interaction):
+    if not db.get_player(str(interaction.user.id)):
+        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=CookbookView(interaction.user), ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())

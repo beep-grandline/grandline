@@ -56,8 +56,9 @@ from travel_commands import map_cmd, setup_travel_task
 bot.tree.add_command(map_cmd)
 from spyglass import spyglass_cmd, load_islands, prerender_all_flags
 bot.tree.add_command(spyglass_cmd)
-from cook_commands import cook_group
+from cook_commands import cook_group, cookbook_cmd
 bot.tree.add_command(cook_group)
+bot.tree.add_command(cookbook_cmd)
 from doctor_commands import doctor_group
 bot.tree.add_command(doctor_group)
 from marine_commands import marine_group
@@ -385,10 +386,7 @@ HELP_PAGES = {
         "fields": [
             ("/cook serve <dish>",           "Serve a dish to everyone on the ship."),
             ("/cook feed @player",           "Serve a dish directly to one person."),
-            ("/cook cookbook add",           "Add a new recipe to your cookbook."),
-            ("/cook cookbook list",          "View all your saved recipes."),
-            ("/cook cookbook modify <dish>", "Edit a recipe's description or image."),
-            ("/cook cookbook delete <dish>", "Remove a recipe from your cookbook."),
+            ("/cookbook",                    "View your recipes and add, edit or delete them."),
         ]
     },
 
