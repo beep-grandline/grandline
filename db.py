@@ -638,14 +638,14 @@ def get_player_fruit(player_id):
  
 
 def set_profile(player_id, char_name=None, fighting_style=None, summary=None, epithet=None):
-    """Update profile fields. None values are skipped."""
+    """Update profile fields. None values are skipped; "" clears the field."""
     fields = []
     values = []
     for col, val in [("char_name", char_name), ("epithet", epithet),
                  ("fighting_style", fighting_style), ("summary", summary)]:
         if val is not None:
             fields.append(f"{col}=?")
-            values.append(val)
+            values.append(val or None)
     if not fields:
         return
     values.append(player_id)
