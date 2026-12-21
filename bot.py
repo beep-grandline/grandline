@@ -28,11 +28,11 @@ intents.members = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 
 # Import commands
-from kit_commands import kit_group
+from kit_commands import moves_cmd
 from battle_commands import battle_cmd, forfeit_cmd, cannons_cmd, engage_cmd
 bot.tree.add_command(engage_cmd)
 bot.tree.add_command(cannons_cmd)
-bot.tree.add_command(kit_group)
+bot.tree.add_command(moves_cmd)
 bot.tree.add_command(battle_cmd)
 bot.tree.add_command(forfeit_cmd)
 from profile_commands import profile_group
@@ -321,7 +321,7 @@ HELP_PAGES = {
         "fields": [
             ("Choose Your Allegiance", "Pick Pirate or Marine from the role picker to register. You'll be placed at a starting island and can begin playing immediately."),
             ("Crew Up", "Join a crew with `/join <crew>` or wait for a captain to invite you. Solo players can still sail and fight."),
-            ("Build Your Kit", "Before you can fight, add at least one move with `/kit add`. Use `/kit help` for keyword details."),
+            ("Build Your Kit", "Before you can fight, add at least one move with `/moves`."),
         ]
     },
 
@@ -337,11 +337,9 @@ HELP_PAGES = {
 
     "Battle": {
         "title": "⚔️ Battle",
-        "description": "Fighting other players and NPCs. Use `/kit help` for keyword details.",
+        "description": "Fighting other players and NPCs.",
         "fields": [
-            ("/kit add",          "Build a move with a power tier (CHIP → CRUSHER) and optional modifiers. 4 slot budget, 4 moves max."),
-            ("/kit show",         "View your current moveset and slot usage."),
-            ("/kit remove",       "Remove a move from your kit."),
+            ("/moves",            "View your moves and add, edit or delete them. Up to 4 moves."),
             ("/battle @player",   "Challenge a player to a duel. Both sides need a kit."),
             ("/engage <npc>",     "Fight an NPC on your current tile."),
             ("/cannons <target>", "Fire your ship's cannons at an enemy crew (captain only, must be in range)."),

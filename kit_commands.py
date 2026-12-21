@@ -1,8 +1,8 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  kit_commands.py  ·  /kit command group
+#  kit_commands.py  ·  /moves — your kit as one box with edit/delete/add buttons
 #  Add to bot.py:
-#      from kit_commands import kit_group
-#      bot.tree.add_command(kit_group)
+#      from kit_commands import moves_cmd
+#      bot.tree.add_command(moves_cmd)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import discord
@@ -245,96 +245,6 @@ def _format_stored(move):
                         move.get("_keywords", []), move.get("recoil", 0.0))
 
 
-# ── Autocomplete handlers ─────────────────────────────────────────────────────
-
-async def _move_name_autocomplete(interaction: discord.Interaction, current: str):
-    try:
-        moves = db.get_player_moves(str(interaction.user.id))
-        return [
-            discord.app_commands.Choice(name=m["name"], value=m["name"])
-            for m in moves
-            if current.lower() in m["name"].lower()
-        ][:25]
-    except (discord.NotFound, Exception):
-        return []
-
-
-# ── Kit command group ─────────────────────────────────────────────────────────
-
-kit_group = discord.app_commands.Group(
-    name="kit",
-    description="Manage your moveset",
-    guild_ids=[GUILD_ID],
-)
-
-_TYPE_CHOICES = [
-    discord.app_commands.Choice(name="blunt",  value="blunt"),
-    discord.app_commands.Choice(name="slash",  value="slash"),
-    discord.app_commands.Choice(name="pierce", value="pierce"),
-]
-
-
-@kit_group.command(name="help", description="How to build your kit")
-async def kit_help(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title="How to build your kit",
-        description=(
-            "Your kit is your moveset — build up to four moves that represent your character!\n\n"
-            f"Every stat starts at a base of **{STAT_MIN}**. You can raise each up to **{STAT_MAX}**, "
-            f"spending **up to {POOL_TOTAL} points** across the three (that's the cap — you don't "
-            f"have to spend it all)."
-        ),
-        color=0x3a7ebf,
-    )
-    embed.add_field(
-        name="Power",
-        value="Bigger hits. Score → damage: 1 = ×0.70 … 6 = ×1.20.",
-        inline=False,
-    )
-    embed.add_field(
-        name="Accuracy",
-        value="Chance to land. Score → hit %: 1 = 55% … 6 = 95%.",
-        inline=False,
-    )
-    embed.add_field(
-        name="Speed",
-        value=("Weave and strike first. Score → evasion (dodge incoming hits) + pierce "
-               "(cut a target's evasion) + initiative. 1 = 0% / 0% … 6 = 35% / 15%."),
-        inline=False,
-    )
-    kw_lines = "\n".join(f"`{k}` — {v['desc']}" for k, v in KEYWORDS.items())
-    embed.add_field(name="Keywords (optional)", value=kw_lines, inline=False)
-    embed.set_footer(text="Example: Power 5 · Accuracy 4 · Speed 1  +  keyword RISKY")
-    await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-@kit_group.command(name="show", description="Show your current moveset")
-async def kit_show(interaction: discord.Interaction):
-    uid = str(interaction.user.id)
-    if not db.get_player(uid):
-        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
-        return
-
-    moves = db.get_player_moves(uid)
-    embed = discord.Embed(
-        title=f"⚔  {interaction.user.display_name}'s Kit",
-        color=0x1a3f6b,
-    )
-
-    if not moves:
-        embed.description = "No moves yet. Use `/kit add` to build your kit."
-    else:
-        for m in moves:
-            embed.add_field(
-                name=f"{m['name']}  ·  `{m['attack_type']}`",
-                value=_format_stored(m),
-                inline=False,
-            )
-        embed.set_footer(text=f"{len(moves)}/{MAX_MOVES} moves")
-
-    await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
 def _parse_int(raw):
     try:
         return int(str(raw).strip())
@@ -362,7 +272,7 @@ def _render_move_result(uid, name_raw, power_raw, acc_raw, speed_raw, kw_raw, re
         embed = discord.Embed(
             title="⚠  Can't build that move",
             description="• " + "\n• ".join(result["errors"])
-                        + "\n\nPress **Edit** to fix it. See `/kit help` for the rules.",
+                        + "\n\nPress **Edit** to fix it.",
             color=0xe05555,
         )
         return embed, MoveResultView(uid, *raws, addable=False, replace_name=replace_name)
@@ -427,7 +337,7 @@ class KitAddModal(discord.ui.Modal):
 
         if not self.edit_existing and not self.replace_name and len(db.get_player_moves(self.uid)) >= MAX_MOVES:
             await interaction.response.send_message(
-                f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Remove a move first with `/kit remove`.",
+                f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Delete a move in `/moves` first.",
                 ephemeral=True,
             )
             return
@@ -499,7 +409,7 @@ class MoveResultView(discord.ui.View):
             await interaction.response.edit_message(content=None, embed=embed, view=self)
             return
 
-        # re-check slot count in case they spammed /kit add
+        # re-check slot count in case they added from another /moves box
         if len(current) >= MAX_MOVES:
             await interaction.response.edit_message(
                 content=f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Remove a move first.",
@@ -555,42 +465,7 @@ class MoveResultView(discord.ui.View):
         )
 
 
-@kit_group.command(name="add", description="Add a move to your kit")
-async def kit_add(interaction: discord.Interaction):
-    uid = str(interaction.user.id)
-    if not db.get_player(uid):
-        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
-        return
-
-    if len(db.get_player_moves(uid)) >= MAX_MOVES:
-        await interaction.response.send_message(
-            f"Kit is full ({MAX_MOVES}/{MAX_MOVES}). Remove a move first with `/kit remove`.",
-            ephemeral=True,
-        )
-        return
-
-    await interaction.response.send_modal(KitAddModal(uid))
-
-
-@kit_group.command(name="remove", description="Remove a move from your kit")
-@discord.app_commands.describe(name="Move to remove")
-@discord.app_commands.autocomplete(name=_move_name_autocomplete)
-async def kit_remove(interaction: discord.Interaction, name: str):
-    uid     = str(interaction.user.id)
-    removed = db.remove_player_move(uid, name)
-    if not removed:
-        await interaction.response.send_message(
-            f"No move called **{name}** in your kit.", ephemeral=True
-        )
-        return
-    moves = db.get_player_moves(uid)
-    await interaction.response.send_message(
-        f"Removed **{name}** from your kit. ({len(moves)}/{MAX_MOVES} moves)",
-        ephemeral=True,
-    )
-
-
-# ── Kit box (Components V2) — /admin moves working space, becomes /moves ──────
+# ── Kit box (Components V2) — /moves ──────────────────────────────────────────
 
 def _compact_move(m):
     """One-line summary of a stored move."""
@@ -613,7 +488,7 @@ class KitView(discord.ui.LayoutView):
         moves = db.get_player_moves(self.uid)
         small = discord.SeparatorSpacing.small
         box = discord.ui.Container(
-            discord.ui.TextDisplay(f"{self.member.mention}'s kit"),
+            discord.ui.TextDisplay(f"**{self.member.mention}'s kit**"),
             discord.ui.Separator(spacing=small),
         )
         for m in moves:
@@ -664,3 +539,13 @@ class KitView(discord.ui.LayoutView):
             self._build()
             await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
         return cb
+
+
+@discord.app_commands.command(name="moves", description="View and edit your moves")
+@discord.app_commands.guilds(GUILD_ID)
+async def moves_cmd(interaction: discord.Interaction):
+    if not db.get_player(str(interaction.user.id)):
+        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=KitView(interaction.user), ephemeral=True,
+                                            allowed_mentions=discord.AllowedMentions.none())
