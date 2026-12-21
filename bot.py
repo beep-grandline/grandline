@@ -52,8 +52,8 @@ from crew_commands import crew_group, crew_name_autocomplete as _crew_name_autoc
 bot.tree.add_command(crew_group)
 from bounty_commands import bounty_group
 bot.tree.add_command(bounty_group)
-from travel_commands import travel_group, setup_travel_task
-bot.tree.add_command(travel_group)
+from travel_commands import map_cmd, setup_travel_task
+bot.tree.add_command(map_cmd)
 from spyglass import spyglass_cmd, load_islands, prerender_all_flags
 bot.tree.add_command(spyglass_cmd)
 from cook_commands import cook_group
@@ -329,9 +329,8 @@ HELP_PAGES = {
         "title": "🗺️ Travel",
         "description": "Navigating the Grand Line.",
         "fields": [
-            ("/travel map",       "View your current area and move — steers the ship if you're aboard (captain only), walks on foot otherwise. A 🚶/⛵ icon appears on any D-pad direction that disembarks/reboards. The 🧭 button (captain only) opens a dropdown to set the log or eternal pose destination."),
-            ("On Sea",            "/travel auto — Auto-move one step toward your pose (captain only).\n/spyglass — Scout nearby islands and ships."),
-            ("On Land",           "/travel rejoin — Teleport back to your captain's position."),
+            ("/map",              "View your current area and move — steers the ship if you're aboard (captain only), walks on foot otherwise. 🧭 (captain only) sets the log or eternal pose, 🚶/⛵ steps ashore or reboards, and Auto (captain only) moves one step toward the pose."),
+            ("On Sea",            "/spyglass — Scout nearby islands and ships."),
         ]
     },
 

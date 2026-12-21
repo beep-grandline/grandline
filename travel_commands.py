@@ -1,8 +1,8 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  travel_commands.py  ·  /travel command group + roll regen background task
+#  travel_commands.py  ·  /map travel hub + roll regen background task
 #  Add to bot.py:
-#      from travel_commands import travel_group, setup_travel_task
-#      bot.tree.add_command(travel_group)
+#      from travel_commands import map_cmd, setup_travel_task
+#      bot.tree.add_command(map_cmd)
 #      # inside on_ready:
 #      setup_travel_task(bot)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -101,7 +101,7 @@ class DialogueView(discord.ui.View):
         await interaction.response.edit_message(embed=self.embed(), view=self)
 
 
-# /travel map render distances. MAP_VIEW_RADIUS is the zoom level — a
+# /map render distances. MAP_VIEW_RADIUS is the zoom level — a
 # little under 6 tiles radius outside the center, not 7. MAP_COLLECT_RADIUS
 # is wider so hexes just past the visible edge still get their near corners
 # collected, instead of the corners of the viewport clipping mid-hex.
@@ -155,103 +155,6 @@ MOVE_FAILURE = {
 
 def _is_captain(interaction: discord.Interaction, crew) -> bool:
     return crew and str(crew["captain_id"]) == str(interaction.user.id)
-
-# ── Travel command group ──────────────────────────────────────────────────────
-
-travel_group = discord.app_commands.Group(
-    name="travel",
-    description="Navigation and movement",
-    guild_ids=[GUILD_ID],
-)
-
-_DIR_CHOICES = [
-    discord.app_commands.Choice(name=label, value=key)
-    for key, label in game.DIRECTION_LABELS.items()
-]
-
-
-
-
-# HelmView/travel_helm and WalkView/travel_walk (previously here) have been
-# merged into the single /travel map Components V2 view below — see MapView.
-
-
-@travel_group.command(name="auto", description="Move one step toward your log pose (captain only)")
-async def travel_auto(interaction: discord.Interaction):
-    uid    = str(interaction.user.id)
-    player = db.get_player(uid)
-    if not player or not player["crew_id"]:
-        await interaction.response.send_message("You need to be in a crew.", ephemeral=True)
-        return
-
-    crew = db.get_crew(player["crew_id"])
-    if not _is_captain(interaction, crew):
-        await interaction.response.send_message("Only the captain can navigate.", ephemeral=True)
-        return
-
-    new_q, new_r, ok, reason = game.step_toward_log_pose(player["crew_id"])
-    if not ok:
-        await interaction.response.send_message(MOVE_FAILURE.get(reason, reason), ephemeral=True)
-        return
-
-    new_q, new_r, swept = game.check_ship_whirlpool(player["crew_id"], new_q, new_r)
-    crew    = db.get_crew(player["crew_id"])
-    rolls   = crew["roll"] or 0
-    dir_lbl = game.DIRECTION_LABELS.get(reason, reason)
-    log     = ((crew["log_pose"] if crew["log_pose"] else game.DEFAULT_LOG_POSE)).title()
-    alert   = _tile_alert(new_q, new_r, uid)
-    if swept:
-        msg = (
-            f"🌀 Heading toward **{log}**, a whirlpool swallows the ship and "
-            f"spits it out at `q={new_q}, r={new_r}`!\n"
-            f"`{_roll_bar(rolls)}` {rolls}/{game.ROLL_MAX} rolls remaining."
-        )
-    else:
-        msg = (
-            f"⛵ Heading toward **{log}** — moved **{dir_lbl}** → `q={new_q}, r={new_r}`\n"
-            f"`{_roll_bar(rolls)}` {rolls}/{game.ROLL_MAX} rolls remaining."
-        )
-    if alert:
-        msg += f"\n{alert}"
-    await interaction.response.send_message(msg)
-
-
-# /travel disembark and /travel reboard (previously here) are gone — the
-# /travel map D-pad now surfaces a 🚶/⛵ shortcut directly on whichever
-# direction leads to that action. See MapView._compute_board_actions/_board.
-
-
-@travel_group.command(name="rejoin", description="Teleport back to the captain's position")
-async def travel_rejoin(interaction: discord.Interaction):
-    uid    = str(interaction.user.id)
-    player = db.get_player(uid)
-    if not player:
-        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
-        return
-
-    if player["following_id"] == "ship":
-        await interaction.response.send_message("You're already on the ship.", ephemeral=True)
-        return
-
-    crew = db.get_crew(player["crew_id"]) if player["crew_id"] else None
-    if not crew:
-        await interaction.response.send_message("You're not in a crew.", ephemeral=True)
-        return
-
-    if str(crew["captain_id"]) == uid:
-        await interaction.response.send_message("You're the captain — there's no one to rejoin.", ephemeral=True)
-        return
-
-    cq, cr = game.get_position(str(crew["captain_id"]))
-    db.update_player_position(uid, cq, cr)
-    db.set_following(uid, str(crew["captain_id"]))
-    await interaction.response.send_message(
-        f"You rejoined the captain at `q={cq}, r={cr}`.", ephemeral=True
-    )
-
-
-# /travel solo (previously here) is gone.
-
 
 MARINE_ALLEGIANCE    = "Marine"
 MARINE_OFFICER_ROLES = {"Fleet Admiral", "Admiral", "Vice Admiral"}
@@ -346,7 +249,7 @@ def _map_status_text(player, crew) -> str:
 
 class MapView(discord.ui.LayoutView):
     """
-    Unified /travel map component — replaces the old separate /travel walk
+    Unified /map component — replaces the old separate /travel walk
     and /travel helm button panels, and now also /travel disembark and
     /travel reboard. Movement mode (steer the ship vs. walk on foot) is
     resolved fresh from the player's current following_id on every button
@@ -384,24 +287,21 @@ class MapView(discord.ui.LayoutView):
         container.add_item(self.status)
         container.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
 
-        # 4-over-2 D-pad: top row ⬅️ ↖️ ↗️ ➡️, bottom row ↙️ ↘️ centered
-        # under the middle two (↖️/↗️) columns via blank disabled spacers —
-        # ActionRow has no real column alignment, so this fakes it.
-        row1 = discord.ui.ActionRow()
-        row1.add_item(self._nav_button("⬅️", "b"))
-        row1.add_item(self._nav_button("↖️", "bl"))
-        row1.add_item(self._nav_button("↗️", "fl"))
-        row1.add_item(self._nav_button("➡️", "f"))
-        row2 = discord.ui.ActionRow()
-        row2.add_item(self._compass_button())
-        row2.add_item(self._nav_button("↙️", "br"))
-        row2.add_item(self._nav_button("↘️", "fr"))
-        row2.add_item(discord.ui.Button(label="​", style=discord.ButtonStyle.secondary, disabled=True))
+        # Three rows: two hex directions each, then an extra-actions column.
+        #   ↖️ ↗️  🧭
+        #   ⬅️ ➡️  🚶/⛵
+        #   ↙️ ↘️  Auto
+        self.board_button = discord.ui.Button(emoji="🚶", style=discord.ButtonStyle.secondary)
+        self.board_button.callback = self._board_pressed
+        auto = discord.ui.Button(label="Auto", style=discord.ButtonStyle.secondary)
+        auto.callback = self._auto
 
-        container.add_item(row1)
-        container.add_item(row2)
-        self.board_note      = None   # only added to the container while a note is showing
-        self._board_container = container
+        container.add_item(discord.ui.ActionRow(
+            self._nav_button("↖️", "bl"), self._nav_button("↗️", "fl"), self._compass_button()))
+        container.add_item(discord.ui.ActionRow(
+            self._nav_button("⬅️", "b"), self._nav_button("➡️", "f"), self.board_button))
+        container.add_item(discord.ui.ActionRow(
+            self._nav_button("↙️", "br"), self._nav_button("↘️", "fr"), auto))
         self.add_item(container)
         self._refresh_buttons()
 
@@ -467,22 +367,53 @@ class MapView(discord.ui.LayoutView):
         return actions
 
     def _refresh_buttons(self):
+        """The 🚶/⛵ button: 🚶 steps ashore when an island is next to the ship,
+        ⛵ reboards when the ship is next to you; greyed out otherwise."""
         player  = db.get_player(self.uid)
         actions = self._compute_board_actions(player) if player else {}
-        notes   = {"disembark": "\\* Disembark and walk on land", "reboard": "\\* Board the ship"}
-        for direction, button in self._nav_buttons.items():
-            button.label = "*" if direction in actions else None
+        on_ship = bool(player) and player["following_id"] == "ship"
+        self.board_button.emoji    = "🚶" if on_ship else "⛵"
+        self.board_button.disabled = not actions
 
-        note = next((notes[a] for a in actions.values()), None)
-        if note:
-            if self.board_note is None:
-                self.board_note = discord.ui.TextDisplay(note)
-                self._board_container.add_item(self.board_note)
-            else:
-                self.board_note.content = note
-        elif self.board_note is not None:
-            self._board_container.remove_item(self.board_note)
-            self.board_note = None
+    async def _board_pressed(self, interaction: discord.Interaction):
+        player  = db.get_player(self.uid)
+        actions = self._compute_board_actions(player) if player else {}
+        if not actions:
+            await interaction.response.send_message("There's nowhere to board or disembark here.", ephemeral=True)
+            return
+        direction, action = next(iter(actions.items()))
+        await self._board(interaction, player, direction, action)
+
+    async def _auto(self, interaction: discord.Interaction):
+        """One step toward the log pose (captain only) — the old /travel auto."""
+        uid    = self.uid
+        player = db.get_player(uid)
+        if not player or not player["crew_id"]:
+            await interaction.response.send_message("You need to be in a crew.", ephemeral=True)
+            return
+        crew = db.get_crew(player["crew_id"])
+        if not crew or str(crew["captain_id"]) != uid:
+            await interaction.response.send_message("Only the captain can navigate.", ephemeral=True)
+            return
+        new_q, new_r, ok, reason = game.step_toward_log_pose(player["crew_id"])
+        if not ok:
+            await interaction.response.send_message(MOVE_FAILURE.get(reason, reason), ephemeral=True)
+            return
+        new_q, new_r, swept = game.check_ship_whirlpool(player["crew_id"], new_q, new_r)
+        if reason in game.HEX_DIRECTIONS:
+            self.heading = reason
+        if player["following_id"] == "ship":
+            crew  = db.get_crew(player["crew_id"])
+            rolls = crew["roll"] or 0
+            self.set_status(f"⛵ `{_roll_bar(rolls)}` {rolls}/{game.ROLL_MAX} rolls")
+        self._refresh_buttons()
+        await self._rerender(interaction)
+        if swept:
+            await interaction.followup.send(
+                f"🌀 A whirlpool swallows the ship and spits it out at `q={new_q}, r={new_r}`!", ephemeral=True)
+        alert = _tile_alert(new_q, new_r, uid)
+        if alert:
+            await interaction.followup.send(alert, ephemeral=True)
 
     async def _board(self, interaction: discord.Interaction, player, direction: str, action: str):
         """Execute a disembark/reboard shortcut in place of normal
@@ -550,11 +481,6 @@ class MapView(discord.ui.LayoutView):
             await interaction.response.send_message("Register first.", ephemeral=True)
             return
 
-        board_actions = self._compute_board_actions(player)
-        if direction in board_actions:
-            await self._board(interaction, player, direction, board_actions[direction])
-            return
-
         swept       = False
         moved_q     = moved_r = None
         was_on_ship = player["following_id"] == "ship"
@@ -614,8 +540,9 @@ class MapView(discord.ui.LayoutView):
                 await interaction.followup.send(embed=dview.embed(), view=dview, ephemeral=True)
 
 
-@travel_group.command(name="map", description="View your current area and move")
-async def travel_map(interaction: discord.Interaction):
+@discord.app_commands.command(name="map", description="View your current area and move")
+@discord.app_commands.guilds(GUILD_ID)
+async def map_cmd(interaction: discord.Interaction):
     uid    = str(interaction.user.id)
     player = db.get_player(uid)
     if not player:
