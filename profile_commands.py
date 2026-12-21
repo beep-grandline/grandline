@@ -45,9 +45,9 @@ class ProfileModal(discord.ui.Modal, title="Set Your Profile"):
         uid = str(interaction.user.id)
         db.set_profile(
             uid,
-            epithet       = str(self.epithet).strip() or None,
-            fighting_style= str(self.fighting_style).strip() or None,
-            summary       = str(self.summary).strip() or None,
+            epithet       = str(self.epithet).strip(),       # "" clears the field
+            fighting_style= str(self.fighting_style).strip(),
+            summary       = str(self.summary).strip(),
         )
 
         await interaction.response.send_message(
