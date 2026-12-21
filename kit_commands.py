@@ -488,7 +488,7 @@ class KitView(discord.ui.LayoutView):
         moves = db.get_player_moves(self.uid)
         small = discord.SeparatorSpacing.small
         box = discord.ui.Container(
-            discord.ui.TextDisplay(f"**{self.member.mention}'s kit**"),
+            discord.ui.TextDisplay(f"## {self.member.mention}'s kit"),
             discord.ui.Separator(spacing=small),
         )
         for m in moves:
