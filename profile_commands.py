@@ -58,38 +58,47 @@ class ProfileModal(discord.ui.Modal, title="Set Your Profile"):
             summary       = str(self.summary).strip() or None,
         )
 
-        embed = _profile_embed(interaction.user, db.get_player(uid))
         await interaction.response.send_message(
-            "Profile updated!", embed=embed, ephemeral=True
+            view=_profile_view(interaction.user, db.get_player(uid)), ephemeral=True
         )
 
 
 # ── Display helper ────────────────────────────────────────────────────────────
 
-def _profile_embed(member: discord.Member, player_row) -> discord.Embed:
-    char_name     = player_row["char_name"]     or member.display_name
-    epithet       = player_row["epithet"]        if player_row["epithet"] else None
-    fighting_style= player_row["fighting_style"]
-    summary       = player_row["summary"]
-    bounty        = player_row["bounty"]        or 0
-    hp            = player_row["hp"]            or 100
+# Marine ranks, highest first. A marine's rank is the first of these roles they have.
+MARINE_RANKS = ["Fleet Admiral", "Admiral", "Vice Admiral", "Captain", "Ensign"]
+JOBS         = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
 
-    title = f'{char_name}  —  "{epithet}"' if epithet else char_name
 
-    embed = discord.Embed(
-        title=title,
-        description=summary or "*No summary set.*",
-        color=0x1a3f6b,
-    )
-    embed.set_thumbnail(url=member.display_avatar.url)
+def _profile_view(member: discord.Member, player_row) -> discord.ui.LayoutView:
+    role_names = {r.name for r in getattr(member, "roles", [])}
+    name    = player_row["char_name"] or member.display_name
+    epithet = player_row["epithet"]
+    heading = f'# {name} "{epithet}"' if epithet else f"# {name}"
 
-    if fighting_style:
-        embed.add_field(name="Fighting Style", value=fighting_style, inline=True)
+    crew = db.get_crew(player_row["crew_id"]) if player_row["crew_id"] else None
+    job  = next((j for j in JOBS if j in role_names), "None")
+    if "Marine" in role_names:
+        third = f"**Rank:** {next((r for r in MARINE_RANKS if r in role_names), 'Unranked')}"
+    else:
+        third = f"**Bounty:** ฿{player_row['bounty'] or 0:,}"
 
-    embed.add_field(name="HP",     value=str(hp),        inline=True)
-    embed.add_field(name="Bounty", value=f"฿{bounty:,}", inline=True)
-    embed.set_footer(text=f"Player: {member.display_name}")
-    return embed
+    lines = []
+    if player_row["summary"]:
+        lines.append(f"*{player_row['summary']}*")
+    lines.append(f"**Crew:** {crew['name'] if crew else 'No crew'}")
+    lines.append(third)
+    lines.append(f"**Job:** {job}")
+    if player_row["fighting_style"]:
+        lines.append(f"**Fighting Style:** {player_row['fighting_style']}")
+
+    view = discord.ui.LayoutView()
+    view.add_item(discord.ui.Container(discord.ui.Section(
+        discord.ui.TextDisplay(heading),
+        discord.ui.TextDisplay("\n".join(lines)),
+        accessory=discord.ui.Thumbnail(member.display_avatar.url),
+    )))
+    return view
 
 
 # ── Profile command group ─────────────────────────────────────────────────────
@@ -140,5 +149,4 @@ async def profile_show(interaction: discord.Interaction, target: discord.Member 
         )
         return
 
-    embed = _profile_embed(member, player)
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    await interaction.response.send_message(view=_profile_view(member, player), ephemeral=True)
