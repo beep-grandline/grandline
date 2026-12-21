@@ -52,6 +52,11 @@ def init_db():
             npc_id TEXT PRIMARY KEY
         );
 
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT
+        );
+
         CREATE TABLE IF NOT EXISTS bounty_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             player_id  TEXT NOT NULL,
@@ -959,3 +964,16 @@ def get_bounty_list():
         "SELECT p.id, p.bounty, c.name AS crew_name FROM players p "
         "LEFT JOIN crews c ON c.id = p.crew_id ORDER BY p.bounty DESC, p.name"
     ).fetchall()
+
+
+# ── Server settings (/admin settings) ─────────────────────────────────────────
+
+def get_setting(key, default=False):
+    """On/off setting. Returns default if it was never set."""
+    row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return default if row is None else row["value"] == "1"
+
+
+def set_setting(key, on):
+    db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, "1" if on else "0"))
+    db.commit()

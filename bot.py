@@ -2130,6 +2130,49 @@ async def admin_testwelcome(interaction: discord.Interaction):
     await interaction.response.send_message(f"Sent to {channel.mention}.", ephemeral=True)
 
 
+# (setting key, label) per category, shown in /admin settings
+SETTINGS = {
+    "Battle": [("proximity_battle", "Proximity battle")],
+}
+
+
+class SettingsView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=600)
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        box = discord.ui.Container()
+        for category, items in SETTINGS.items():
+            box.add_item(discord.ui.TextDisplay(f"## {category}"))
+            for key, label in items:
+                on  = db.get_setting(key)
+                btn = discord.ui.Button(label="Disable" if on else "Enable",
+                                        style=discord.ButtonStyle.danger if on else discord.ButtonStyle.success)
+                btn.callback = self._toggle(key)
+                box.add_item(discord.ui.Section(discord.ui.TextDisplay(label), accessory=btn))
+        self.add_item(box)
+
+    def _toggle(self, key):
+        async def cb(interaction: discord.Interaction):
+            if not is_admin(interaction):
+                await interaction.response.send_message("No permission.", ephemeral=True)
+                return
+            db.set_setting(key, not db.get_setting(key))
+            self._build()
+            await interaction.response.edit_message(view=self)
+        return cb
+
+
+@admin_group.command(name="settings", description="Turn game settings on and off")
+async def admin_settings(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=SettingsView(), ephemeral=True)
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2155,6 +2198,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin testwelcome",  "Send the welcome message to #loguetown with you as the new member."),
+        ("/admin settings",     "Turn game settings on and off."),
         ("/admin shop",         "Test shop: buy weapons from items.csv."),
         ("/admin dialshop",     "Test shop: buy dials from items.csv."),
         ("/admin milkstand",    "Test shop: buy milk from items.csv."),

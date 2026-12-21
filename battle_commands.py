@@ -712,6 +712,11 @@ async def battle_cmd(interaction: discord.Interaction, target: discord.Member):
             f"{target.display_name} isn't registered yet.", ephemeral=True
         )
         return
+    if db.get_setting("proximity_battle") and game.get_position(uid) != game.get_position(str(target.id)):
+        await interaction.response.send_message(
+            f"You need to be on the same tile as {target.display_name} to challenge them.", ephemeral=True
+        )
+        return
     if db.get_battle_by_player(uid):
         await interaction.response.send_message(
             "You're already in a battle. Use `/forfeit` to end it first.", ephemeral=True
