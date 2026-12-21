@@ -19,13 +19,6 @@ from config import GUILD_ID
 
 class ProfileModal(discord.ui.Modal, title="Set Your Profile"):
 
-    char_name = discord.ui.TextInput(
-        label="Character Name",
-        placeholder="What's your character's name?",
-        max_length=32,
-        required=True,
-    )
-
     epithet = discord.ui.TextInput(
         label="Epithet",
         placeholder='e.g. Pirate King, Hawk-Eye, Dark King...',
@@ -52,7 +45,6 @@ class ProfileModal(discord.ui.Modal, title="Set Your Profile"):
         uid = str(interaction.user.id)
         db.set_profile(
             uid,
-            char_name     = str(self.char_name).strip(),
             epithet       = str(self.epithet).strip() or None,
             fighting_style= str(self.fighting_style).strip() or None,
             summary       = str(self.summary).strip() or None,
@@ -72,7 +64,7 @@ JOBS         = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
 
 def _profile_view(member: discord.Member, player_row) -> discord.ui.LayoutView:
     role_names = {r.name for r in getattr(member, "roles", [])}
-    name    = player_row["char_name"] or member.display_name
+    name    = member.display_name   # server nickname
     epithet = player_row["epithet"]
     heading = f'# {name} "{epithet}"' if epithet else f"# {name}"
 
@@ -123,8 +115,6 @@ async def profile_set(interaction: discord.Interaction):
     modal  = ProfileModal()
 
     # pre-fill with existing values so the user only edits what they want
-    if player["char_name"]:
-        modal.char_name.default = player["char_name"]
     if player["epithet"]:
         modal.epithet.default = player["epithet"]
     if player["fighting_style"]:
