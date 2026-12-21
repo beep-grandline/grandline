@@ -2081,8 +2081,7 @@ async def admin_fixcaptain(interaction: discord.Interaction):
             await member.add_roles(role)
             added.append(member.display_name)
     for member in list(role.members):
-        # "Captain" is also a marine rank, so marines keep it
-        if str(member.id) not in captain_ids and not any(r.name == "Marine" for r in member.roles):
+        if str(member.id) not in captain_ids:
             await member.remove_roles(role)
             removed.append(member.display_name)
     lines = [f"Captain role checked for {len(captain_ids)} crew captains."]
