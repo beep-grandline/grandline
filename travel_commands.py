@@ -290,11 +290,18 @@ class MapView(discord.ui.LayoutView):
         # Three rows: two hex directions each, then an extra-actions column.
         #   ↖️ ↗️  🧭
         #   ⬅️ ➡️  🚶/⛵
-        #   ↙️ ↘️  Auto
+        #   ↙️ ↘️  Auto (captain) / Rejoin (crewmate)
         self.board_button = discord.ui.Button(emoji="🚶", style=discord.ButtonStyle.secondary)
         self.board_button.callback = self._board_pressed
-        auto = discord.ui.Button(label="Auto", style=discord.ButtonStyle.secondary)
-        auto.callback = self._auto
+        # Captains (and solo players) get Auto; crewmates get Rejoin in its place.
+        player = db.get_player(uid)
+        crew   = db.get_crew(player["crew_id"]) if player and player["crew_id"] else None
+        if crew and str(crew["captain_id"]) != uid:
+            auto = discord.ui.Button(label="Rejoin", style=discord.ButtonStyle.secondary)
+            auto.callback = self._rejoin
+        else:
+            auto = discord.ui.Button(label="Auto", style=discord.ButtonStyle.secondary)
+            auto.callback = self._auto
 
         container.add_item(discord.ui.ActionRow(
             self._nav_button("↖️", "bl"), self._nav_button("↗️", "fl"), self._compass_button()))
@@ -383,6 +390,25 @@ class MapView(discord.ui.LayoutView):
             return
         direction, action = next(iter(actions.items()))
         await self._board(interaction, player, direction, action)
+
+    async def _rejoin(self, interaction: discord.Interaction):
+        """Teleport back to the captain's position (crewmates) — the old /travel rejoin."""
+        uid    = self.uid
+        player = db.get_player(uid)
+        crew   = db.get_crew(player["crew_id"]) if player and player["crew_id"] else None
+        if not crew:
+            await interaction.response.send_message("You're not in a crew.", ephemeral=True)
+            return
+        if player["following_id"] == "ship":
+            await interaction.response.send_message("You're already on the ship.", ephemeral=True)
+            return
+        cq, cr = game.get_position(str(crew["captain_id"]))
+        db.update_player_position(uid, cq, cr)
+        db.set_following(uid, str(crew["captain_id"]))
+        self.set_status(_map_status_text(db.get_player(uid), crew))
+        self._refresh_buttons()
+        await self._rerender(interaction)
+        await interaction.followup.send("You rejoined the captain.", ephemeral=True)
 
     async def _auto(self, interaction: discord.Interaction):
         """One step toward the log pose (captain only) — the old /travel auto."""
