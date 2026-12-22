@@ -2261,7 +2261,8 @@ _load_crewinfo()
 
 
 def _crewinfo_view(banner_file=None):
-    """Crew card: banner, name/description/members beside the flag, Edit at the bottom right.
+    """Crew card: banner on top, then a box with name/description/total bounty beside the flag,
+    then a second box with the member list and the Edit button beside it.
     banner_file: attachment name of the stored banner, or None for no banner."""
     c = CREWINFO
     text = f"## {c['name']}"
@@ -2269,7 +2270,7 @@ def _crewinfo_view(banner_file=None):
         text += f"\n{c['description']}"
     total = sum(b for _, b in c["members"] if b)
     text += f"\n-# 💰 Total bounty ฿{total:,}"
-    text += "\n\n**Members**\n" + "\n".join(
+    members = "**Members**\n" + "\n".join(
         f"- {n} (฿{b:,})" if b is not None else f"- {n} (bounty unknown)" for n, b in c["members"])
 
     edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
@@ -2278,18 +2279,20 @@ def _crewinfo_view(banner_file=None):
         await interaction.response.send_modal(CrewInfoModal())
     edit.callback = _edit
 
-    box = discord.ui.Container()
+    info = discord.ui.Container()
     if _is_link(c["flag_url"]):
-        box.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(c["flag_url"])))
+        info.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(c["flag_url"])))
     else:
-        box.add_item(discord.ui.TextDisplay(text))
-    # a section with an empty line puts the Edit button at the bottom right
-    box.add_item(discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit))
+        info.add_item(discord.ui.TextDisplay(text))
+    # Edit sits beside the member list
+    roster = discord.ui.Container(discord.ui.Section(discord.ui.TextDisplay(members), accessory=edit))
+
     view = discord.ui.LayoutView()
     if banner_file:
-        # banner sits above the box, not inside it (no inner border)
+        # banner sits above the boxes, not inside them (no inner border)
         view.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner_file}")))
-    view.add_item(box)
+    view.add_item(info)
+    view.add_item(roster)
     return view
 
 
