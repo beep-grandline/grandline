@@ -2226,7 +2226,7 @@ CREWINFO = {
     # sample members; None = bounty not known
     "members": [
         ("Rocks D. Xebec",   None),
-        ("Edward Newgate",   5_046_000_000),
+        ("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 5_046_000_000),   # 32 W's: widest possible name
         ("Kaido",            4_611_100_000),
         ("Charlotte Linlin", 4_388_000_000),
         ("Shiki",            None),
