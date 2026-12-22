@@ -1675,6 +1675,13 @@ admin_group = discord.app_commands.Group(
     guild_ids=[MY_GUILD.id],
 )
 
+# /test — admin-only working space for things still being built
+test_group = discord.app_commands.Group(
+    name="test",
+    description="Admin-only test commands",
+    guild_ids=[MY_GUILD.id],
+)
+
 
 @admin_group.command(name="rolepicker", description="Post the game roles and server roles pickers")
 async def admin_rolepicker(interaction: discord.Interaction):
@@ -1687,7 +1694,7 @@ async def admin_rolepicker(interaction: discord.Interaction):
     await interaction.followup.send("Posted!", ephemeral=True)
 
 
-@admin_group.command(name="translate", description="Render text in the Poneglyph script (test)")
+@test_group.command(name="translate", description="Render text in the Poneglyph script (test)")
 @discord.app_commands.describe(text="Text to render")
 async def admin_translate(interaction: discord.Interaction, text: str):
     if not is_admin(interaction):
@@ -1966,7 +1973,7 @@ class ShopView(discord.ui.LayoutView):
 
 
 
-@admin_group.command(name="shop", description="Test shop: buy weapons from items.csv")
+@test_group.command(name="shop", description="Test shop: buy weapons from items.csv")
 async def admin_shop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
@@ -1974,7 +1981,7 @@ async def admin_shop(interaction: discord.Interaction):
     await interaction.response.send_message(view=ShopView("## Weapon Shop", [(None, _shop_items("weapon"))]))
 
 
-@admin_group.command(name="dialshop", description="Test shop: buy dials from items.csv")
+@test_group.command(name="dialshop", description="Test shop: buy dials from items.csv")
 async def admin_dialshop(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
@@ -2048,7 +2055,7 @@ def _dial_view():
         ], colour=0x87CEEB)   # sky blue
 
 
-@admin_group.command(name="milkstand", description="Test shop: buy milk from items.csv")
+@test_group.command(name="milkstand", description="Test shop: buy milk from items.csv")
 async def admin_milkstand(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
@@ -2115,7 +2122,7 @@ async def on_member_join(member: discord.Member):
         await channel.send(view=_welcome_view(member))
 
 
-@admin_group.command(name="testwelcome", description="Send the welcome message to #loguetown with you as the new member")
+@test_group.command(name="welcome", description="Send the welcome message to #loguetown with you as the new member")
 async def admin_testwelcome(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
@@ -2198,20 +2205,65 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
-        ("/admin testwelcome",  "Send the welcome message to #loguetown with you as the new member."),
         ("/admin settings",     "Turn game settings on and off."),
-        ("/admin shop",         "Test shop: buy weapons from items.csv."),
-        ("/admin dialshop",     "Test shop: buy dials from items.csv."),
-        ("/admin milkstand",    "Test shop: buy milk from items.csv."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
+        ("/test …",             "Test commands: shop, dialshop, milkstand, welcome, translate, crewinfo."),
     ]
     for name, desc in commands_list:
         embed.add_field(name=name, value=desc, inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+CREWINFO_BANNER = "https://static0.cbrimages.com/wordpress/wp-content/uploads/2021/03/straw-hat-pirates.jpg"
+CREWINFO_FLAG   = ("https://thumb.wikimedia.org/wikipedia/en/thumb/9/9a/Straw_Hat_Pirates%27_Jolly_Roger_"
+                   "%28based_on_the_original_from_the_series%29.svg/1280px-Straw_Hat_Pirates%27_Jolly_Roger_"
+                   "%28based_on_the_original_from_the_series%29.svg.png"
+                   "?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=thumbnail")
+CREWINFO_DESCRIPTION = "Sailing the Grand Line in search of the One Piece."   # set to None to see it without one
+CREWINFO_MEMBERS = [
+    ("Monkey D. Luffy", 3_000_000_000),
+    ("Roronoa Zoro",    1_111_000_000),
+    ("Sanji",           1_032_000_000),
+    ("Usopp",             500_000_000),
+    ("Nami",              366_000_000),
+]
+
+
+def _crewinfo_view():
+    """Sample crew card layout — working space for the crew banner redesign."""
+    header = "## Straw Hat Pirates"
+    if CREWINFO_DESCRIPTION:
+        header += f"\n{CREWINFO_DESCRIPTION}"
+    members = "**Members**\n" + "\n".join(f"- {n} (฿{b:,})" for n, b in CREWINFO_MEMBERS)
+
+    edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
+
+    async def _edit(interaction: discord.Interaction):
+        await interaction.response.send_message("Edit isn't hooked up yet.", ephemeral=True)
+    edit.callback = _edit
+
+    view = discord.ui.LayoutView()
+    view.add_item(discord.ui.Container(
+        discord.ui.MediaGallery(discord.MediaGalleryItem(CREWINFO_BANNER)),
+        discord.ui.Section(discord.ui.TextDisplay(header), accessory=discord.ui.Thumbnail(CREWINFO_FLAG)),
+        discord.ui.TextDisplay(members),
+        # a section with an empty line puts the Edit button at the bottom right
+        discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit),
+    ))
+    return view
+
+
+@test_group.command(name="crewinfo", description="Working space for the crew banner layout")
+async def test_crewinfo(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=_crewinfo_view(), ephemeral=True)
+
+
 bot.tree.add_command(admin_group)
+bot.tree.add_command(test_group)
 
 
 # ── Role picker ───────────────────────────────────────────────────────────────
