@@ -41,7 +41,7 @@ def _is_url(u):
     return bool(u) and u.startswith(("http://", "https://"))
 
 
-CAPTAIN_ICON = "👒"
+CAPTAIN_ICON = "🏴‍☠️"   # no pirate hat emoji exists; swap for a custom emoji if one is uploaded
 JOB_ICONS    = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
 NO_JOB_ICON  = "👤"
 
