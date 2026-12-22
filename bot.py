@@ -2182,6 +2182,62 @@ async def admin_settings(interaction: discord.Interaction):
     await interaction.response.send_message(view=SettingsView(), ephemeral=True)
 
 
+@admin_group.command(name="patch", description="Restore a player's crew and Captain roles from the database")
+@discord.app_commands.describe(user="Player whose roles to fix")
+async def admin_patch(interaction: discord.Interaction, user: discord.Member):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    uid    = str(user.id)
+    player = db.get_player(uid)
+    if not player:
+        await interaction.followup.send(f"{user.mention} isn't in the game database.", ephemeral=True)
+        return
+
+    guild = interaction.guild
+    crews = {str(c["id"]): c for c in db.get_all_crews() if not str(c["id"]).startswith("battleship:")}
+    crew  = crews.get(str(player["crew_id"])) if player["crew_id"] else None
+    added, removed, notes = [], [], []
+
+    # crew role: the one matching their crew in the database, and no other crew's role
+    if player["crew_id"] and not crew:
+        notes.append("Their saved crew no longer exists.")
+    want = guild.get_role(int(crew["id"])) if crew and str(crew["id"]).isdigit() else None
+    if crew and not want:
+        notes.append(f"The **{crew['name']}** role is missing from the server.")
+    for role in user.roles:
+        if str(role.id) in crews and role != want:
+            await user.remove_roles(role)
+            removed.append(role.name)
+    if want and want not in user.roles:
+        await user.add_roles(want)
+        added.append(want.name)
+
+    # Captain role: only if they captain their crew
+    captain_role = _captain_role(guild)
+    is_captain   = bool(crew) and str(crew["captain_id"]) == uid
+    if captain_role:
+        if is_captain and captain_role not in user.roles:
+            await user.add_roles(captain_role)
+            added.append(captain_role.name)
+        elif not is_captain and captain_role in user.roles:
+            await user.remove_roles(captain_role)
+            removed.append(captain_role.name)
+
+    lines = [f"Patched {user.mention} — crew: **{crew['name'] if crew else 'none'}**"
+             + (" (captain)" if is_captain else "")]
+    if added:
+        lines.append("Added: " + ", ".join(added))
+    if removed:
+        lines.append("Removed: " + ", ".join(removed))
+    if not added and not removed:
+        lines.append("Roles already matched the database.")
+    lines += notes
+    lines.append("-# Allegiance and job roles aren't saved in the database, so they have to be re-picked.")
+    await interaction.followup.send("\n".join(lines), ephemeral=True)
+
+
 @admin_group.command(name="reset", description="DANGER: wipe all players, crews, and battles")
 async def admin_reset(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2206,6 +2262,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
+        ("/admin patch",        "Restore a player's crew and Captain roles from the database."),
         ("/admin settings",     "Turn game settings on and off."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
