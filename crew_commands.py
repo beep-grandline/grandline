@@ -61,19 +61,6 @@ class CrewDetailsModal(discord.ui.Modal, title="Crew Details"):
         required=False,
     )
 
-    ship_url = discord.ui.TextInput(
-        label="Ship Image URL",
-        placeholder="https://  (image link for your ship)",
-        max_length=200,
-        required=False,
-    )
-
-    motto = discord.ui.TextInput(
-        label="Motto",
-        placeholder="Your crew's motto or any other detail...",
-        max_length=100,
-        required=False,
-    )
 
     def __init__(self, crew_row):
         super().__init__()
@@ -84,10 +71,6 @@ class CrewDetailsModal(discord.ui.Modal, title="Crew Details"):
             self.jolly_roger.default    = crew_row["jolly_roger_url"]
         if crew_row["ship_name"]:
             self.ship_name.default      = crew_row["ship_name"]
-        if crew_row["ship_url"]:
-            self.ship_url.default       = crew_row["ship_url"]
-        if crew_row["motto"]:
-            self.motto.default          = crew_row["motto"]
 
     async def on_submit(self, interaction: discord.Interaction):
         old_crew = db.get_crew(self.crew_id)
@@ -102,8 +85,6 @@ class CrewDetailsModal(discord.ui.Modal, title="Crew Details"):
             description     = str(self.description).strip()  or None,
             jolly_roger_url = new_jr,
             ship_name       = str(self.ship_name).strip()     or None,
-            ship_url        = str(self.ship_url).strip()       or None,
-            motto           = str(self.motto).strip()          or None,
         )
         await interaction.response.send_message(
             "Crew details updated!", ephemeral=True
@@ -128,7 +109,8 @@ def _crew_card(crew_row, guild: discord.Guild):
     if crew_row["description"]:
         text += f"\n{crew_row['description']}"
     total = sum(m["bounty"] or 0 for m in members)
-    text += f"\n-# 💰 Total bounty ฿{total:,}"
+    ship  = f"⛵ {crew_row['ship_name']} · " if crew_row["ship_name"] else ""
+    text += f"\n-# {ship}💰 Total bounty ฿{total:,}"
 
     lines = []
     for m in members:
