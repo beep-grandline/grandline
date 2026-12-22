@@ -9,6 +9,7 @@ import os
 import db
 import map_render
 import asyncio
+import aiohttp
 import random
 from typing import Literal
 import csv
@@ -2215,70 +2216,123 @@ async def admin_help(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-CREWINFO_BANNER = "https://static0.cbrimages.com/wordpress/wp-content/uploads/2021/03/straw-hat-pirates.jpg"
-CREWINFO_FLAG   = ("https://thumb.wikimedia.org/wikipedia/en/thumb/9/9a/Straw_Hat_Pirates%27_Jolly_Roger_"
-                   "%28based_on_the_original_from_the_series%29.svg/1280px-Straw_Hat_Pirates%27_Jolly_Roger_"
-                   "%28based_on_the_original_from_the_series%29.svg.png"
-                   "?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=thumbnail")
-CREWINFO_DESCRIPTION = "Sailing the Grand Line in search of the One Piece."   # set to None to see it without one
-CREWINFO_MEMBERS = [
-    ("Monkey D. Luffy", 3_000_000_000),
-    ("Roronoa Zoro",    1_111_000_000),
-    ("Sanji",           1_032_000_000),
-    ("Usopp",             500_000_000),
-    ("Nami",              366_000_000),
-]
+# /test crewinfo — working space for the crew card. The sample crew lives in memory
+# (resets on restart); its banner is stored as data/banners/test.jpg.
+CREWINFO_CREW_ID = "test"
+CREWINFO = {
+    "name":        "Rocks Pirates",
+    "description": "The most notorious crew of their era.",
+    "flag_url":    None,
+    # sample members; None = bounty not known
+    "members": [
+        ("Rocks D. Xebec",   None),
+        ("Edward Newgate",   5_046_000_000),
+        ("Kaido",            4_611_100_000),
+        ("Charlotte Linlin", 4_388_000_000),
+        ("Shiki",            None),
+    ],
+}
 
 
-CREWINFO_CREW_ID = "test"   # banners for /test crewinfo are stored as data/banners/test.jpg
+def _is_link(u):
+    return bool(u) and u.startswith(("http://", "https://"))
 
 
 def _crewinfo_view(banner_file=None):
-    """Sample crew card layout — working space for the crew banner redesign.
-    banner_file: the stored banner's attachment name, or None to use the sample URL."""
-    header = "## Straw Hat Pirates"
-    if CREWINFO_DESCRIPTION:
-        header += f"\n{CREWINFO_DESCRIPTION}"
-    members = "**Members**\n" + "\n".join(f"- {n} (฿{b:,})" for n, b in CREWINFO_MEMBERS)
+    """Crew card: banner, name/description/members beside the flag, Edit at the bottom right.
+    banner_file: attachment name of the stored banner, or None for no banner."""
+    c = CREWINFO
+    text = f"## {c['name']}"
+    if c["description"]:
+        text += f"\n{c['description']}"
+    text += "\n\n**Members**\n" + "\n".join(
+        f"- {n} (฿{b:,})" if b is not None else f"- {n} (bounty unknown)" for n, b in c["members"])
 
     edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
 
     async def _edit(interaction: discord.Interaction):
-        await interaction.response.send_message("Edit isn't hooked up yet.", ephemeral=True)
+        await interaction.response.send_modal(CrewInfoModal())
     edit.callback = _edit
 
+    box = discord.ui.Container()
+    if banner_file:
+        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner_file}")))
+    if _is_link(c["flag_url"]):
+        box.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(c["flag_url"])))
+    else:
+        box.add_item(discord.ui.TextDisplay(text))
+    # a section with an empty line puts the Edit button at the bottom right
+    box.add_item(discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit))
     view = discord.ui.LayoutView()
-    view.add_item(discord.ui.Container(
-        discord.ui.MediaGallery(discord.MediaGalleryItem(
-            f"attachment://{banner_file}" if banner_file else CREWINFO_BANNER)),
-        # all text in one block beside the flag, so the thumbnail doesn't leave a gap
-        discord.ui.Section(discord.ui.TextDisplay(f"{header}\n\n{members}"),
-                           accessory=discord.ui.Thumbnail(CREWINFO_FLAG)),
-        # a section with an empty line puts the Edit button at the bottom right
-        discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit),
-    ))
+    view.add_item(box)
     return view
 
 
-@test_group.command(name="crewinfo", description="Working space for the crew banner layout")
-@discord.app_commands.describe(banner="Upload an image to crop into the banner (saved for next time)")
-async def test_crewinfo(interaction: discord.Interaction, banner: discord.Attachment = None):
+def _crewinfo_message():
+    """(view, files) for the current crew card."""
+    import banners
+    path = banners.banner_path(CREWINFO_CREW_ID)
+    if path:
+        return _crewinfo_view("banner.jpg"), [discord.File(path, filename="banner.jpg")]
+    return _crewinfo_view(), []
+
+
+class CrewInfoModal(discord.ui.Modal):
+    """Edit the crew card. The banner can be an uploaded image or a link; either way it's
+    cropped to a 5:1 strip and stored."""
+    def __init__(self):
+        super().__init__(title="Edit crew")
+        c = CREWINFO
+        self.name_input = discord.ui.TextInput(label="Crew name", default=c["name"], max_length=60)
+        self.desc_input = discord.ui.TextInput(label="Description", style=discord.TextStyle.paragraph,
+                                               default=c["description"] or "", max_length=300, required=False)
+        self.flag_input = discord.ui.TextInput(label="Jolly Roger image link", default=c["flag_url"] or "",
+                                               max_length=500, required=False)
+        self.banner_upload = discord.ui.FileUpload(required=False, max_values=1)
+        self.banner_link   = discord.ui.TextInput(label="…or a banner image link", required=False, max_length=500,
+                                                  placeholder="Leave both empty to keep the current banner")
+        self.add_item(self.name_input)
+        self.add_item(self.desc_input)
+        self.add_item(self.flag_input)
+        self.add_item(discord.ui.Label(text="Banner: upload an image", component=self.banner_upload))
+        self.add_item(self.banner_link)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        import banners
+        CREWINFO["name"]        = str(self.name_input.value).strip() or CREWINFO["name"]
+        CREWINFO["description"] = str(self.desc_input.value).strip() or None
+        CREWINFO["flag_url"]    = str(self.flag_input.value).strip() or None
+
+        upload = self.banner_upload.values[0] if self.banner_upload.values else None
+        link   = str(self.banner_link.value).strip()
+        problem = None
+        try:
+            if upload:
+                banners.save_banner(CREWINFO_CREW_ID, await upload.read())
+            elif link:
+                if not _is_link(link):
+                    problem = "The banner link needs to start with http:// or https://."
+                else:
+                    async with aiohttp.ClientSession() as session:
+                        async with session.get(link, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                            data = await resp.content.read(10_000_000)   # at most 10 MB
+                    banners.save_banner(CREWINFO_CREW_ID, data)
+        except Exception:
+            problem = "Couldn't read that banner image, so the old banner was kept."
+
+        view, files = _crewinfo_message()
+        await interaction.response.edit_message(view=view, attachments=files)
+        if problem:
+            await interaction.followup.send(problem, ephemeral=True)
+
+
+@test_group.command(name="crewinfo", description="Working space for the crew card layout")
+async def test_crewinfo(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    import banners
-    if banner:
-        try:
-            banners.save_banner(CREWINFO_CREW_ID, await banner.read())
-        except Exception:
-            await interaction.response.send_message("Couldn't read that image.", ephemeral=True)
-            return
-    path = banners.banner_path(CREWINFO_CREW_ID)
-    if path:
-        await interaction.response.send_message(view=_crewinfo_view("banner.jpg"),
-                                                file=discord.File(path, filename="banner.jpg"), ephemeral=True)
-    else:
-        await interaction.response.send_message(view=_crewinfo_view(), ephemeral=True)
+    view, files = _crewinfo_message()
+    await interaction.response.send_message(view=view, files=files, ephemeral=True)
 
 
 bot.tree.add_command(admin_group)
