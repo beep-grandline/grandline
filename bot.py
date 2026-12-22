@@ -2182,7 +2182,7 @@ async def admin_settings(interaction: discord.Interaction):
     await interaction.response.send_message(view=SettingsView(), ephemeral=True)
 
 
-@admin_group.command(name="patch", description="Restore a player's crew and Captain roles from the database")
+@admin_group.command(name="patch", description="Restore a player's crew, Captain and Pirate roles from the database")
 @discord.app_commands.describe(user="Player whose roles to fix")
 async def admin_patch(interaction: discord.Interaction, user: discord.Member):
     if not is_admin(interaction):
@@ -2225,6 +2225,16 @@ async def admin_patch(interaction: discord.Interaction, user: discord.Member):
             await user.remove_roles(captain_role)
             removed.append(captain_role.name)
 
+    # allegiance: being in a crew means they're a pirate
+    if crew:
+        pirate = discord.utils.get(guild.roles, name="Pirate")
+        marine = discord.utils.get(guild.roles, name="Marine")
+        if marine and marine in user.roles:
+            notes.append("They're in a crew but have the Marine role, so I left their allegiance alone.")
+        elif pirate and pirate not in user.roles:
+            await user.add_roles(pirate)
+            added.append(pirate.name)
+
     lines = [f"Patched {user.mention} — crew: **{crew['name'] if crew else 'none'}**"
              + (" (captain)" if is_captain else "")]
     if added:
@@ -2234,7 +2244,8 @@ async def admin_patch(interaction: discord.Interaction, user: discord.Member):
     if not added and not removed:
         lines.append("Roles already matched the database.")
     lines += notes
-    lines.append("-# Allegiance and job roles aren't saved in the database, so they have to be re-picked.")
+    lines.append("-# Job roles aren't saved in the database, so those have to be re-picked."
+                 + ("" if crew else " So does allegiance for players without a crew."))
     await interaction.followup.send("\n".join(lines), ephemeral=True)
 
 
@@ -2262,7 +2273,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
-        ("/admin patch",        "Restore a player's crew and Captain roles from the database."),
+        ("/admin patch",        "Restore a player's crew, Captain and Pirate roles from the database."),
         ("/admin settings",     "Turn game settings on and off."),
         ("/admin reset",        "DANGER: wipe all players, crews, and battles."),
         ("/admin help",         "Show this message"),
