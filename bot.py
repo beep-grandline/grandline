@@ -2228,7 +2228,7 @@ CREWINFO = {
     # sample members; None = bounty not known
     "members": [
         ("Rocks D. Xebec",   None),
-        ("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 5_046_000_000),   # 32 W's: widest possible name
+        ('"Cool Headed" Kou Luminore', 5_046_000_000),   # longest name on the server
         ("Kaido",            4_611_100_000),
         ("Charlotte Linlin", 4_388_000_000),
         ("Shiki",            None),
