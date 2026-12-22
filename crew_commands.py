@@ -42,7 +42,7 @@ def _is_url(u):
 
 
 def _crew_card(crew_row, guild: discord.Guild):
-    """(view, files) for a crew card: stored banner on top, then one box with the name,
+    """(view, files) for a crew card: one box with the stored banner on top, then the name,
     description and total bounty beside the jolly roger, and the member list with an Edit
     button (captain only) beside it."""
     members = db.get_crew_members(crew_row["id"])
@@ -70,7 +70,13 @@ def _crew_card(crew_row, guild: discord.Guild):
         await interaction.response.send_modal(CrewCardModal(crew))
     edit.callback = _edit
 
-    box = discord.ui.Container()
+    view  = discord.ui.LayoutView(timeout=None)
+    files = []
+    box   = discord.ui.Container()
+    path  = banners.banner_path(crew_row["id"])
+    if path:
+        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
+        files.append(discord.File(path, filename="banner.jpg"))
     if _is_url(crew_row["jolly_roger_url"]):
         box.add_item(discord.ui.Section(discord.ui.TextDisplay(text),
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
@@ -78,13 +84,6 @@ def _crew_card(crew_row, guild: discord.Guild):
         box.add_item(discord.ui.TextDisplay(text))
     box.add_item(discord.ui.Section(discord.ui.TextDisplay(roster), accessory=edit))
 
-    view  = discord.ui.LayoutView(timeout=None)
-    files = []
-    path  = banners.banner_path(crew_row["id"])
-    if path:
-        # banner sits above the box, not inside it (no inner border)
-        view.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
-        files.append(discord.File(path, filename="banner.jpg"))
     view.add_item(box)
     return view, files
 
