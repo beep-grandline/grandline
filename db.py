@@ -109,6 +109,11 @@ def init_db():
         "ALTER TABLE players ADD COLUMN epithet      TEXT DEFAULT NULL",
         "ALTER TABLE players ADD COLUMN fighting_style TEXT DEFAULT NULL",
         "ALTER TABLE players ADD COLUMN summary      TEXT DEFAULT NULL",
+        "ALTER TABLE crews   ADD COLUMN description     TEXT DEFAULT NULL",
+        "ALTER TABLE crews   ADD COLUMN jolly_roger_url TEXT DEFAULT NULL",
+        "ALTER TABLE crews   ADD COLUMN ship_name       TEXT DEFAULT NULL",
+        "ALTER TABLE crews   ADD COLUMN ship_url        TEXT DEFAULT NULL",
+        "ALTER TABLE crews   ADD COLUMN motto           TEXT DEFAULT NULL",
     ]:
         try:
             db.execute(sql)

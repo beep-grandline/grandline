@@ -111,46 +111,50 @@ class CrewDetailsModal(discord.ui.Modal, title="Crew Details"):
 
 # ── Display helper ────────────────────────────────────────────────────────────
 
-def _crew_embed(crew_row, guild: discord.Guild) -> discord.Embed:
-    name    = crew_row["name"]
-    captain = guild.get_member(int(crew_row["captain_id"])) if crew_row["captain_id"] else None
-    bounty  = crew_row["bounty"] or 0
+def _is_url(u):
+    return bool(u) and u.startswith(("http://", "https://"))
+
+
+def _crew_view(crew_row, guild: discord.Guild) -> discord.ui.LayoutView:
+    """Crew card: flag beside the name and motto, info lines, crewmates, ship picture at the bottom.
+    The side bar takes the crew role's color."""
     members = db.get_crew_members(crew_row["id"])
+    role    = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
+    color   = role.color.value if role and role.color.value else 0x1a3f6b
+    small   = discord.SeparatorSpacing.small
 
-    role  = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
-    color = role.color.value if role and role.color.value else 0x1a3f6b
-
-    embed = discord.Embed(
-        title=name,
-        description=crew_row["description"] or "*No description set.*",
-        color=color,
-    )
-
-    if crew_row["jolly_roger_url"]:
-        embed.set_thumbnail(url=crew_row["jolly_roger_url"])
-
-    if captain:
-        embed.add_field(name="Captain",  value=captain.display_name, inline=True)
-
-    embed.add_field(name="Members", value=str(len(members)),     inline=True)
-    embed.add_field(name="Bounty",  value=f"฿{bounty:,}",        inline=True)
-
-    if crew_row["ship_name"]:
-        embed.add_field(name="Ship", value=crew_row["ship_name"], inline=True)
-
+    top = [f"# {crew_row['name']}"]
     if crew_row["motto"]:
-        embed.add_field(name="Motto", value=f'*"{crew_row["motto"]}"*', inline=False)
+        top.append(f'*"{crew_row["motto"]}"*')
+    top.append(crew_row["description"] or "*No description set.*")
+    header = "\n".join(top)
 
-    crewmates = []
-    for m in members:
-        member = guild.get_member(int(m["id"])) if m["id"].isdigit() else None
-        crewmates.append(member.display_name if member else (m["name"] or m["id"]))
-    embed.add_field(name="Crewmates", value="\n".join(crewmates)[:1024] or "*None*", inline=False)
+    box = discord.ui.Container(accent_colour=color)
+    if _is_url(crew_row["jolly_roger_url"]):
+        box.add_item(discord.ui.Section(discord.ui.TextDisplay(header),
+                                        accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
+    else:
+        box.add_item(discord.ui.TextDisplay(header))
+    box.add_item(discord.ui.Separator(spacing=small))
 
-    if crew_row["ship_url"]:
-        embed.set_image(url=crew_row["ship_url"])
+    info = []
+    if crew_row["captain_id"]:
+        info.append(f"**Captain:** <@{crew_row['captain_id']}>")
+    info.append(f"**Bounty:** ฿{crew_row['bounty'] or 0:,}")
+    if crew_row["ship_name"]:
+        info.append(f"**Ship:** {crew_row['ship_name']}")
+    box.add_item(discord.ui.TextDisplay("\n".join(info)))
+    box.add_item(discord.ui.Separator(spacing=small))
 
-    return embed
+    mates = " · ".join(f"<@{m['id']}>" for m in members) or "*None*"
+    box.add_item(discord.ui.TextDisplay(f"**Crewmates ({len(members)})**\n{mates}"))
+
+    if _is_url(crew_row["ship_url"]):
+        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(crew_row["ship_url"])))
+
+    view = discord.ui.LayoutView()
+    view.add_item(box)
+    return view
 
 
 # ── Crew command group ────────────────────────────────────────────────────────
@@ -255,5 +259,5 @@ async def crew_details(interaction: discord.Interaction, name: str = None):
             )
             return
 
-    embed = _crew_embed(crew, interaction.guild)
-    await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(view=_crew_view(crew, interaction.guild),
+                                            allowed_mentions=discord.AllowedMentions.none())
