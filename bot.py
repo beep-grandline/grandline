@@ -2277,6 +2277,27 @@ def _crewinfo_message():
     return _crewinfo_view(), []
 
 
+async def _download_image(url):
+    """Fetches an image link. Returns (bytes, None) or (None, reason)."""
+    # many image hosts refuse requests that don't look like a browser
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; GrandLineBot/1.0)", "Accept": "image/*,*/*"}
+    try:
+        async with aiohttp.ClientSession(headers=headers) as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                if resp.status != 200:
+                    return None, f"The banner link returned an error (HTTP {resp.status}), so the old banner was kept."
+                if (resp.content_length or 0) > 10_000_000:
+                    return None, "That banner image is over 10 MB, so the old banner was kept."
+                kind = resp.headers.get("Content-Type", "")
+                data = await resp.read()   # the whole body
+    except Exception as e:
+        return None, f"Couldn't download the banner link ({type(e).__name__}), so the old banner was kept."
+    if not kind.startswith("image/"):
+        return None, (f"That link is a web page ({kind or 'unknown type'}), not an image. "
+                      "Right-click the image and copy its image address instead.")
+    return data, None
+
+
 class CrewInfoModal(discord.ui.Modal):
     """Edit the crew card. The banner can be an uploaded image or a link; either way it's
     cropped to a 5:1 strip and stored."""
@@ -2313,12 +2334,11 @@ class CrewInfoModal(discord.ui.Modal):
                 if not _is_link(link):
                     problem = "The banner link needs to start with http:// or https://."
                 else:
-                    async with aiohttp.ClientSession() as session:
-                        async with session.get(link, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-                            data = await resp.content.read(10_000_000)   # at most 10 MB
-                    banners.save_banner(CREWINFO_CREW_ID, data)
-        except Exception:
-            problem = "Couldn't read that banner image, so the old banner was kept."
+                    data, problem = await _download_image(link)
+                    if data:
+                        banners.save_banner(CREWINFO_CREW_ID, data)
+        except Exception as e:
+            problem = f"Couldn't read that banner image ({type(e).__name__}), so the old banner was kept."
 
         view, files = _crewinfo_message()
         await interaction.response.edit_message(view=view, attachments=files)
