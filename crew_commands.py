@@ -90,12 +90,13 @@ def _crew_card(crew_row, guild: discord.Guild):
     if path:
         box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
         files.append(discord.File(path, filename="banner.jpg"))
+    # title, description, members and total bounty in one block, so the flag sits beside all of it
+    body = f"{text}\n\n{roster}\n\n**Total bounty:** ฿{total:,}"
     if _is_url(crew_row["jolly_roger_url"]):
-        box.add_item(discord.ui.Section(discord.ui.TextDisplay(text),
+        box.add_item(discord.ui.Section(discord.ui.TextDisplay(body),
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
     else:
-        box.add_item(discord.ui.TextDisplay(text))
-    box.add_item(discord.ui.TextDisplay(f"{roster}\n\n**Total bounty:** ฿{total:,}"))
+        box.add_item(discord.ui.TextDisplay(body))
     # ship line is the last line, with Edit beside it
     box.add_item(discord.ui.Section(
         discord.ui.TextDisplay(f"**Ship:** {crew_row['ship_name'] or '*none*'}"), accessory=edit))
