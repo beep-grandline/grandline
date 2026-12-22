@@ -9,7 +9,7 @@ import os
 from PIL import Image
 
 BANNER_DIR    = "data/banners"
-BANNER_SIZE   = (600, 120)    # 5:1, small enough to stay around 15–30 KB
+BANNER_SIZE   = (400, 80)     # 5:1, small enough to stay around 10–20 KB
 BANNER_RATIO  = BANNER_SIZE[0] / BANNER_SIZE[1]
 BANNER_QUALITY = 80
 
