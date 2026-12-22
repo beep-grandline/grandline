@@ -2246,8 +2246,9 @@ def _crewinfo_view():
     view = discord.ui.LayoutView()
     view.add_item(discord.ui.Container(
         discord.ui.MediaGallery(discord.MediaGalleryItem(CREWINFO_BANNER)),
-        discord.ui.Section(discord.ui.TextDisplay(header), accessory=discord.ui.Thumbnail(CREWINFO_FLAG)),
-        discord.ui.TextDisplay(members),
+        # all text in one block beside the flag, so the thumbnail doesn't leave a gap
+        discord.ui.Section(discord.ui.TextDisplay(f"{header}\n\n{members}"),
+                           accessory=discord.ui.Thumbnail(CREWINFO_FLAG)),
         # a section with an empty line puts the Edit button at the bottom right
         discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit),
     ))
