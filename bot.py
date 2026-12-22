@@ -2230,8 +2230,12 @@ CREWINFO_MEMBERS = [
 ]
 
 
-def _crewinfo_view():
-    """Sample crew card layout — working space for the crew banner redesign."""
+CREWINFO_CREW_ID = "test"   # banners for /test crewinfo are stored as data/banners/test.jpg
+
+
+def _crewinfo_view(banner_file=None):
+    """Sample crew card layout — working space for the crew banner redesign.
+    banner_file: the stored banner's attachment name, or None to use the sample URL."""
     header = "## Straw Hat Pirates"
     if CREWINFO_DESCRIPTION:
         header += f"\n{CREWINFO_DESCRIPTION}"
@@ -2245,7 +2249,8 @@ def _crewinfo_view():
 
     view = discord.ui.LayoutView()
     view.add_item(discord.ui.Container(
-        discord.ui.MediaGallery(discord.MediaGalleryItem(CREWINFO_BANNER)),
+        discord.ui.MediaGallery(discord.MediaGalleryItem(
+            f"attachment://{banner_file}" if banner_file else CREWINFO_BANNER)),
         # all text in one block beside the flag, so the thumbnail doesn't leave a gap
         discord.ui.Section(discord.ui.TextDisplay(f"{header}\n\n{members}"),
                            accessory=discord.ui.Thumbnail(CREWINFO_FLAG)),
@@ -2256,11 +2261,24 @@ def _crewinfo_view():
 
 
 @test_group.command(name="crewinfo", description="Working space for the crew banner layout")
-async def test_crewinfo(interaction: discord.Interaction):
+@discord.app_commands.describe(banner="Upload an image to crop into the banner (saved for next time)")
+async def test_crewinfo(interaction: discord.Interaction, banner: discord.Attachment = None):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=_crewinfo_view(), ephemeral=True)
+    import banners
+    if banner:
+        try:
+            banners.save_banner(CREWINFO_CREW_ID, await banner.read())
+        except Exception:
+            await interaction.response.send_message("Couldn't read that image.", ephemeral=True)
+            return
+    path = banners.banner_path(CREWINFO_CREW_ID)
+    if path:
+        await interaction.response.send_message(view=_crewinfo_view("banner.jpg"),
+                                                file=discord.File(path, filename="banner.jpg"), ephemeral=True)
+    else:
+        await interaction.response.send_message(view=_crewinfo_view(), ephemeral=True)
 
 
 bot.tree.add_command(admin_group)
