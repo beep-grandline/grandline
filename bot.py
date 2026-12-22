@@ -2261,8 +2261,8 @@ _load_crewinfo()
 
 
 def _crewinfo_view(banner_file=None):
-    """Crew card: banner on top, then a box with name/description/total bounty beside the flag,
-    then a second box with the member list and the Edit button beside it.
+    """Crew card: banner on top, then one box with name/description/total bounty beside the flag,
+    and below it the member list with the Edit button beside it.
     banner_file: attachment name of the stored banner, or None for no banner."""
     c = CREWINFO
     text = f"## {c['name']}"
@@ -2285,14 +2285,13 @@ def _crewinfo_view(banner_file=None):
     else:
         info.add_item(discord.ui.TextDisplay(text))
     # Edit sits beside the member list
-    roster = discord.ui.Container(discord.ui.Section(discord.ui.TextDisplay(members), accessory=edit))
+    info.add_item(discord.ui.Section(discord.ui.TextDisplay(members), accessory=edit))
 
     view = discord.ui.LayoutView()
     if banner_file:
-        # banner sits above the boxes, not inside them (no inner border)
+        # banner sits above the box, not inside it (no inner border)
         view.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner_file}")))
     view.add_item(info)
-    view.add_item(roster)
     return view
 
 
