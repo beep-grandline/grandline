@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  banners.py  ·  crew banners: crop an uploaded image to a 5:1 strip, shrink it,
+#  banners.py  ·  crew banners: crop an uploaded image to a 5:1 strip, resize it,
 #  and keep it on disk in data/banners/<crew_id>.jpg
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -11,9 +11,10 @@ import aiohttp
 from PIL import Image
 
 BANNER_DIR    = "data/banners"
-BANNER_SIZE   = (400, 80)     # 5:1, small enough to stay around 10–20 KB
+BANNER_SIZE   = (1200, 240)   # 5:1. Discord stretches banners to the box width (and 2x on
+                              # high-res screens), so a small file looks blurry; ~60–120 KB
 BANNER_RATIO  = BANNER_SIZE[0] / BANNER_SIZE[1]
-BANNER_QUALITY = 80
+BANNER_QUALITY = 90
 
 
 def banner_path(crew_id):
