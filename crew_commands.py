@@ -100,11 +100,8 @@ def _is_url(u):
 def _crew_card(crew_row, guild: discord.Guild):
     """(view, files) for a crew card: stored banner on top, then one box with the name,
     description and total bounty beside the jolly roger, and the member list with an Edit
-    button (captain only) beside it. The side bar takes the crew role's color."""
+    button (captain only) beside it."""
     members = db.get_crew_members(crew_row["id"])
-    role    = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
-    color   = role.color.value if role and role.color.value else None
-
     text = f"## {crew_row['name']}"
     if crew_row["description"]:
         text += f"\n{crew_row['description']}"
@@ -129,7 +126,7 @@ def _crew_card(crew_row, guild: discord.Guild):
         await interaction.response.send_modal(CrewCardModal(crew))
     edit.callback = _edit
 
-    box = discord.ui.Container(accent_colour=color)
+    box = discord.ui.Container()
     if _is_url(crew_row["jolly_roger_url"]):
         box.add_item(discord.ui.Section(discord.ui.TextDisplay(text),
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
