@@ -53,8 +53,9 @@ def _crew_card(crew_row, guild: discord.Guild):
     if crew_row["description"]:
         text += f"\n{crew_row['description']}"
     total = sum(m["bounty"] or 0 for m in members)
-    ship  = f"⛵ {crew_row['ship_name']} · " if crew_row["ship_name"] else ""
-    text += f"\n-# {ship}💰 Total bounty ฿{total:,}"
+    text += f"\n-# 💰 Total bounty ฿{total:,}"
+    if crew_row["ship_name"]:
+        text += f"\n-# ⛵ {crew_row['ship_name']}"   # own line, so it doesn't widen the card
 
     lines = []
     for m in members:
