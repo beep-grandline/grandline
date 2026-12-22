@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  crew_commands.py  ·  /crew set, /crew list and /crew details
+#  crew_commands.py  ·  /crew list and /crew details (crew card with the captain's Edit form)
 #  Add to bot.py:
 #      from crew_commands import crew_group
 #      bot.tree.add_command(crew_group)
@@ -33,62 +33,6 @@ import banners
 import db
 from config import GUILD_ID
 from spyglass import invalidate_flag_cache
-
-
-# ── Modal ─────────────────────────────────────────────────────────────────────
-
-class CrewDetailsModal(discord.ui.Modal, title="Crew Details"):
-
-    description = discord.ui.TextInput(
-        label="Description",
-        style=discord.TextStyle.paragraph,
-        placeholder="Tell us about your crew...",
-        max_length=300,
-        required=False,
-    )
-
-    jolly_roger = discord.ui.TextInput(
-        label="Jolly Roger URL",
-        placeholder="https://  (image link for your crew's flag)",
-        max_length=200,
-        required=False,
-    )
-
-    ship_name = discord.ui.TextInput(
-        label="Ship Name",
-        placeholder="e.g. Thousand Sunny, Moby Dick...",
-        max_length=64,
-        required=False,
-    )
-
-
-    def __init__(self, crew_row):
-        super().__init__()
-        self.crew_id = crew_row["id"]
-        if crew_row["description"]:
-            self.description.default    = crew_row["description"]
-        if crew_row["jolly_roger_url"]:
-            self.jolly_roger.default    = crew_row["jolly_roger_url"]
-        if crew_row["ship_name"]:
-            self.ship_name.default      = crew_row["ship_name"]
-
-    async def on_submit(self, interaction: discord.Interaction):
-        old_crew = db.get_crew(self.crew_id)
-        new_jr   = str(self.jolly_roger).strip() or None
-
-        # if jolly roger URL changed, drop the cached render
-        if old_crew and old_crew["jolly_roger_url"] != new_jr:
-            invalidate_flag_cache(old_crew["jolly_roger_url"] or "")
-
-        db.set_crew_details(
-            self.crew_id,
-            description     = str(self.description).strip()  or None,
-            jolly_roger_url = new_jr,
-            ship_name       = str(self.ship_name).strip()     or None,
-        )
-        await interaction.response.send_message(
-            "Crew details updated!", ephemeral=True
-        )
 
 
 # ── Display helper ────────────────────────────────────────────────────────────
@@ -146,21 +90,23 @@ def _crew_card(crew_row, guild: discord.Guild):
 
 
 class CrewCardModal(discord.ui.Modal):
-    """Captain's crew editor. The banner can be an uploaded image or a link; either way it's
-    cropped to a 5:1 strip and stored in data/banners/<crew_id>.jpg."""
+    """Captain's crew editor (Discord forms hold at most 5 fields). The banner can be an
+    uploaded image or a link; either way it's cropped to a 5:1 strip and stored in
+    data/banners/<crew_id>.jpg."""
     def __init__(self, crew_row):
         super().__init__(title="Edit crew")
         self.crew_id = crew_row["id"]
-        self.name_input = discord.ui.TextInput(label="Crew name", default=crew_row["name"], max_length=60)
         self.desc_input = discord.ui.TextInput(label="Description", style=discord.TextStyle.paragraph,
                                                default=crew_row["description"] or "", max_length=300, required=False)
+        self.ship_input = discord.ui.TextInput(label="Ship name", default=crew_row["ship_name"] or "",
+                                               max_length=64, required=False)
         self.flag_input = discord.ui.TextInput(label="Jolly Roger image link", default=crew_row["jolly_roger_url"] or "",
                                                max_length=500, required=False)
         self.banner_upload = discord.ui.FileUpload(required=False, max_values=1)
         self.banner_link   = discord.ui.TextInput(label="…or a banner image link", required=False, max_length=500,
                                                   placeholder="Leave both empty to keep the current banner")
-        self.add_item(self.name_input)
         self.add_item(self.desc_input)
+        self.add_item(self.ship_input)
         self.add_item(self.flag_input)
         self.add_item(discord.ui.Label(text="Banner: upload an image", component=self.banner_upload))
         self.add_item(self.banner_link)
@@ -172,27 +118,13 @@ class CrewCardModal(discord.ui.Modal):
             return
         problems = []
 
-        # name: also renames the crew's Discord role
-        name = str(self.name_input.value).strip()
-        if name and name != crew["name"]:
-            other = db.get_crew_by_name(name)
-            if other and other["id"] != crew["id"]:
-                problems.append(f"A crew named **{name}** already exists, so the name wasn't changed.")
-            else:
-                role = interaction.guild.get_role(int(crew["id"])) if crew["id"].isdigit() else None
-                if role:
-                    try:
-                        await role.edit(name=name)
-                    except discord.HTTPException:
-                        problems.append("Couldn't rename the crew's role.")
-                db.upsert_crew(crew["id"], name)
-
-        # description and flag (empty clears them)
+        # description, ship name and flag (empty clears them)
         new_flag = str(self.flag_input.value).strip()
         if (crew["jolly_roger_url"] or "") != new_flag:
             invalidate_flag_cache(crew["jolly_roger_url"] or "")
-        db.db.execute("UPDATE crews SET description=?, jolly_roger_url=? WHERE id=?",
-                      (str(self.desc_input.value).strip() or None, new_flag or None, crew["id"]))
+        db.db.execute("UPDATE crews SET description=?, ship_name=?, jolly_roger_url=? WHERE id=?",
+                      (str(self.desc_input.value).strip() or None, str(self.ship_input.value).strip() or None,
+                       new_flag or None, crew["id"]))
         db.db.commit()
 
         # banner: upload wins over link; both empty keeps the current one
@@ -259,27 +191,6 @@ crew_group = discord.app_commands.Group(
     description="Crew information and management",
     guild_ids=[GUILD_ID],
 )
-
-
-@crew_group.command(name="set", description="Set your crew's details (captain only)")
-async def crew_set(interaction: discord.Interaction):
-    uid    = str(interaction.user.id)
-    player = db.get_player(uid)
-
-    if not player or not player["crew_id"]:
-        await interaction.response.send_message(
-            "You're not in a crew.", ephemeral=True
-        )
-        return
-
-    crew = db.get_crew(player["crew_id"])
-    if not crew or crew["captain_id"] != uid:
-        await interaction.response.send_message(
-            "Only the captain can edit crew details.", ephemeral=True
-        )
-        return
-
-    await interaction.response.send_modal(CrewDetailsModal(crew))
 
 
 @crew_group.command(name="list", description="List all crews and their bounties")
