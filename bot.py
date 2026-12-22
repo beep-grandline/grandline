@@ -2255,8 +2255,6 @@ def _crewinfo_view(banner_file=None):
     edit.callback = _edit
 
     box = discord.ui.Container()
-    if banner_file:
-        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner_file}")))
     if _is_link(c["flag_url"]):
         box.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=discord.ui.Thumbnail(c["flag_url"])))
     else:
@@ -2264,6 +2262,9 @@ def _crewinfo_view(banner_file=None):
     # a section with an empty line puts the Edit button at the bottom right
     box.add_item(discord.ui.Section(discord.ui.TextDisplay("\u200b"), accessory=edit))
     view = discord.ui.LayoutView()
+    if banner_file:
+        # banner sits above the box, not inside it (no inner border)
+        view.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner_file}")))
     view.add_item(box)
     return view
 
