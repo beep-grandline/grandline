@@ -29,6 +29,7 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import discord
+import banners
 import db
 from config import GUILD_ID
 from spyglass import invalidate_flag_cache
@@ -115,46 +116,129 @@ def _is_url(u):
     return bool(u) and u.startswith(("http://", "https://"))
 
 
-def _crew_view(crew_row, guild: discord.Guild) -> discord.ui.LayoutView:
-    """Crew card: flag beside the name and motto, info lines, crewmates, ship picture at the bottom.
-    The side bar takes the crew role's color."""
+def _crew_card(crew_row, guild: discord.Guild):
+    """(view, files) for a crew card: stored banner on top, then one box with the name,
+    description and total bounty beside the jolly roger, and the member list with an Edit
+    button (captain only) beside it. The side bar takes the crew role's color."""
     members = db.get_crew_members(crew_row["id"])
     role    = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
-    color   = role.color.value if role and role.color.value else 0x1a3f6b
-    small   = discord.SeparatorSpacing.small
+    color   = role.color.value if role and role.color.value else None
 
-    top = [f"# {crew_row['name']}"]
-    if crew_row["motto"]:
-        top.append(f'*"{crew_row["motto"]}"*')
-    top.append(crew_row["description"] or "*No description set.*")
-    header = "\n".join(top)
+    text = f"## {crew_row['name']}"
+    if crew_row["description"]:
+        text += f"\n{crew_row['description']}"
+    total = sum(m["bounty"] or 0 for m in members)
+    text += f"\n-# 💰 Total bounty ฿{total:,}"
+
+    lines = []
+    for m in members:
+        member = guild.get_member(int(m["id"])) if m["id"].isdigit() else None
+        name   = member.display_name if member else (m["name"] or m["id"])
+        lines.append(f"- {name} (฿{m['bounty'] or 0:,})")
+    roster = "**Members**\n" + ("\n".join(lines) or "*None*")
+
+    edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
+
+    async def _edit(interaction: discord.Interaction):
+        crew = db.get_crew(crew_row["id"])
+        if not crew or str(crew["captain_id"]) != str(interaction.user.id):
+            await interaction.response.send_message("Only the captain can edit the crew.", ephemeral=True)
+            return
+        await interaction.response.send_modal(CrewCardModal(crew))
+    edit.callback = _edit
 
     box = discord.ui.Container(accent_colour=color)
     if _is_url(crew_row["jolly_roger_url"]):
-        box.add_item(discord.ui.Section(discord.ui.TextDisplay(header),
+        box.add_item(discord.ui.Section(discord.ui.TextDisplay(text),
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
     else:
-        box.add_item(discord.ui.TextDisplay(header))
-    box.add_item(discord.ui.Separator(spacing=small))
+        box.add_item(discord.ui.TextDisplay(text))
+    box.add_item(discord.ui.Section(discord.ui.TextDisplay(roster), accessory=edit))
 
-    info = []
-    if crew_row["captain_id"]:
-        info.append(f"**Captain:** <@{crew_row['captain_id']}>")
-    info.append(f"**Bounty:** ฿{crew_row['bounty'] or 0:,}")
-    if crew_row["ship_name"]:
-        info.append(f"**Ship:** {crew_row['ship_name']}")
-    box.add_item(discord.ui.TextDisplay("\n".join(info)))
-    box.add_item(discord.ui.Separator(spacing=small))
-
-    mates = " · ".join(f"<@{m['id']}>" for m in members) or "*None*"
-    box.add_item(discord.ui.TextDisplay(f"**Crewmates ({len(members)})**\n{mates}"))
-
-    if _is_url(crew_row["ship_url"]):
-        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(crew_row["ship_url"])))
-
-    view = discord.ui.LayoutView()
+    view  = discord.ui.LayoutView(timeout=None)
+    files = []
+    path  = banners.banner_path(crew_row["id"])
+    if path:
+        # banner sits above the box, not inside it (no inner border)
+        view.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
+        files.append(discord.File(path, filename="banner.jpg"))
     view.add_item(box)
-    return view
+    return view, files
+
+
+class CrewCardModal(discord.ui.Modal):
+    """Captain's crew editor. The banner can be an uploaded image or a link; either way it's
+    cropped to a 5:1 strip and stored in data/banners/<crew_id>.jpg."""
+    def __init__(self, crew_row):
+        super().__init__(title="Edit crew")
+        self.crew_id = crew_row["id"]
+        self.name_input = discord.ui.TextInput(label="Crew name", default=crew_row["name"], max_length=60)
+        self.desc_input = discord.ui.TextInput(label="Description", style=discord.TextStyle.paragraph,
+                                               default=crew_row["description"] or "", max_length=300, required=False)
+        self.flag_input = discord.ui.TextInput(label="Jolly Roger image link", default=crew_row["jolly_roger_url"] or "",
+                                               max_length=500, required=False)
+        self.banner_upload = discord.ui.FileUpload(required=False, max_values=1)
+        self.banner_link   = discord.ui.TextInput(label="…or a banner image link", required=False, max_length=500,
+                                                  placeholder="Leave both empty to keep the current banner")
+        self.add_item(self.name_input)
+        self.add_item(self.desc_input)
+        self.add_item(self.flag_input)
+        self.add_item(discord.ui.Label(text="Banner: upload an image", component=self.banner_upload))
+        self.add_item(self.banner_link)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        crew = db.get_crew(self.crew_id)
+        if not crew:
+            await interaction.response.send_message("This crew doesn't exist anymore.", ephemeral=True)
+            return
+        problems = []
+
+        # name: also renames the crew's Discord role
+        name = str(self.name_input.value).strip()
+        if name and name != crew["name"]:
+            other = db.get_crew_by_name(name)
+            if other and other["id"] != crew["id"]:
+                problems.append(f"A crew named **{name}** already exists, so the name wasn't changed.")
+            else:
+                role = interaction.guild.get_role(int(crew["id"])) if crew["id"].isdigit() else None
+                if role:
+                    try:
+                        await role.edit(name=name)
+                    except discord.HTTPException:
+                        problems.append("Couldn't rename the crew's role.")
+                db.upsert_crew(crew["id"], name)
+
+        # description and flag (empty clears them)
+        new_flag = str(self.flag_input.value).strip()
+        if (crew["jolly_roger_url"] or "") != new_flag:
+            invalidate_flag_cache(crew["jolly_roger_url"] or "")
+        db.db.execute("UPDATE crews SET description=?, jolly_roger_url=? WHERE id=?",
+                      (str(self.desc_input.value).strip() or None, new_flag or None, crew["id"]))
+        db.db.commit()
+
+        # banner: upload wins over link; both empty keeps the current one
+        upload = self.banner_upload.values[0] if self.banner_upload.values else None
+        link   = str(self.banner_link.value).strip()
+        try:
+            if upload:
+                banners.save_banner(crew["id"], await upload.read())
+            elif link:
+                if not _is_url(link):
+                    problems.append("The banner link needs to start with http:// or https://.")
+                else:
+                    data, problem = await banners.download_image(link)
+                    if data:
+                        banners.save_banner(crew["id"], data)
+                    else:
+                        problems.append(problem)
+        except Exception as e:
+            problems.append(f"Couldn't read that banner image ({type(e).__name__}), so the old banner was kept.")
+
+        view, files = _crew_card(db.get_crew(crew["id"]), interaction.guild)
+        await interaction.response.edit_message(view=view, attachments=files,
+                                                allowed_mentions=discord.AllowedMentions.none())
+        if problems:
+            await interaction.followup.send("\n".join(problems), ephemeral=True)
 
 
 # ── Crew command group ────────────────────────────────────────────────────────
@@ -259,5 +343,6 @@ async def crew_details(interaction: discord.Interaction, name: str = None):
             )
             return
 
-    await interaction.response.send_message(view=_crew_view(crew, interaction.guild),
+    view, files = _crew_card(crew, interaction.guild)
+    await interaction.response.send_message(view=view, files=files,
                                             allowed_mentions=discord.AllowedMentions.none())

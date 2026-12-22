@@ -6,6 +6,8 @@
 import io
 import os
 
+import aiohttp
+
 from PIL import Image
 
 BANNER_DIR    = "data/banners"
@@ -40,3 +42,24 @@ def save_banner(crew_id, data: bytes) -> str:
     path = os.path.join(BANNER_DIR, f"{crew_id}.jpg")
     img.save(path, "JPEG", quality=BANNER_QUALITY, optimize=True)
     return path
+
+
+async def download_image(url):
+    """Fetches an image link. Returns (bytes, None) or (None, reason)."""
+    # many image hosts refuse requests that don't look like a browser
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; GrandLineBot/1.0)", "Accept": "image/*,*/*"}
+    try:
+        async with aiohttp.ClientSession(headers=headers) as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                if resp.status != 200:
+                    return None, f"The banner link returned an error (HTTP {resp.status}), so the old banner was kept."
+                if (resp.content_length or 0) > 10_000_000:
+                    return None, "That banner image is over 10 MB, so the old banner was kept."
+                kind = resp.headers.get("Content-Type", "")
+                data = await resp.read()   # the whole body
+    except Exception as e:
+        return None, f"Couldn't download the banner link ({type(e).__name__}), so the old banner was kept."
+    if not kind.startswith("image/"):
+        return None, (f"That link is a web page ({kind or 'unknown type'}), not an image. "
+                      "Right-click the image and copy its image address instead.")
+    return data, None
