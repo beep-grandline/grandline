@@ -41,28 +41,37 @@ def _is_url(u):
     return bool(u) and u.startswith(("http://", "https://"))
 
 
+CAPTAIN_ICON = "👒"
+JOB_ICONS    = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
+NO_JOB_ICON  = "👤"
+
+
 def _crew_card(crew_row, guild: discord.Guild):
-    """(view, files) for a crew card: one box with the stored banner on top, then the name,
-    description and total bounty beside the jolly roger, the member list, and a small member
-    count line with the Edit button (captain only) at the bottom right. The side bar takes the
-    crew role's color."""
+    """(view, files) for a crew card: one box with the stored banner, the name and description
+    beside the jolly roger, the member list (captain first, each with a role icon), total
+    bounty, and the ship line with the Edit button (captain only) beside it.
+    The side bar takes the crew role's color."""
     members = db.get_crew_members(crew_row["id"])
     role    = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
     color   = role.color.value if role and role.color.value else None
-    text = f"## {crew_row['name']}"
+    captain = str(crew_row["captain_id"] or "")
+
+    text = f"# {crew_row['name']}"
     if crew_row["description"]:
         text += f"\n{crew_row['description']}"
-    total = sum(m["bounty"] or 0 for m in members)
-    text += f"\n-# 💰 Total bounty ฿{total:,}"
-    if crew_row["ship_name"]:
-        text += f"\n-# ⛵ {crew_row['ship_name']}"   # own line, so it doesn't widen the card
 
     lines = []
-    for m in members:
+    for m in sorted(members, key=lambda m: m["id"] != captain):   # captain first
         member = guild.get_member(int(m["id"])) if m["id"].isdigit() else None
         name   = member.display_name if member else (m["name"] or m["id"])
-        lines.append(f"- {name} (฿{m['bounty'] or 0:,})")
+        if m["id"] == captain:
+            icon = CAPTAIN_ICON
+        else:
+            roles = {r.name for r in member.roles} if member else set()
+            icon  = next((JOB_ICONS[j] for j in JOB_ICONS if j in roles), NO_JOB_ICON)
+        lines.append(f"{icon} {name} (฿{m['bounty'] or 0:,})")
     roster = "**Members**\n" + ("\n".join(lines) or "*None*")
+    total  = sum(m["bounty"] or 0 for m in members)
 
     edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
 
@@ -86,10 +95,10 @@ def _crew_card(crew_row, guild: discord.Guild):
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
     else:
         box.add_item(discord.ui.TextDisplay(text))
-    box.add_item(discord.ui.TextDisplay(roster))
-    # last line of the card, with Edit beside it at the bottom right
-    count = f"-# {len(members)} member{'s' if len(members) != 1 else ''}"
-    box.add_item(discord.ui.Section(discord.ui.TextDisplay(count), accessory=edit))
+    box.add_item(discord.ui.TextDisplay(f"{roster}\n\n**Total bounty:** ฿{total:,}"))
+    # ship line is the last line, with Edit beside it
+    box.add_item(discord.ui.Section(
+        discord.ui.TextDisplay(f"**Ship:** {crew_row['ship_name'] or '*none*'}"), accessory=edit))
 
     view.add_item(box)
     return view, files
