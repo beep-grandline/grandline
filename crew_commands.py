@@ -43,9 +43,12 @@ def _is_url(u):
 
 def _crew_card(crew_row, guild: discord.Guild):
     """(view, files) for a crew card: one box with the stored banner on top, then the name,
-    description and total bounty beside the jolly roger, and the member list with an Edit
-    button (captain only) beside it."""
+    description and total bounty beside the jolly roger, the member list, and a small member
+    count line with the Edit button (captain only) at the bottom right. The side bar takes the
+    crew role's color."""
     members = db.get_crew_members(crew_row["id"])
+    role    = guild.get_role(int(crew_row["id"])) if crew_row["id"].isdigit() else None
+    color   = role.color.value if role and role.color.value else None
     text = f"## {crew_row['name']}"
     if crew_row["description"]:
         text += f"\n{crew_row['description']}"
@@ -72,7 +75,7 @@ def _crew_card(crew_row, guild: discord.Guild):
 
     view  = discord.ui.LayoutView(timeout=None)
     files = []
-    box   = discord.ui.Container()
+    box   = discord.ui.Container(accent_colour=color)
     path  = banners.banner_path(crew_row["id"])
     if path:
         box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
@@ -82,7 +85,10 @@ def _crew_card(crew_row, guild: discord.Guild):
                                         accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
     else:
         box.add_item(discord.ui.TextDisplay(text))
-    box.add_item(discord.ui.Section(discord.ui.TextDisplay(roster), accessory=edit))
+    box.add_item(discord.ui.TextDisplay(roster))
+    # last line of the card, with Edit beside it at the bottom right
+    count = f"-# {len(members)} member{'s' if len(members) != 1 else ''}"
+    box.add_item(discord.ui.Section(discord.ui.TextDisplay(count), accessory=edit))
 
     view.add_item(box)
     return view, files
