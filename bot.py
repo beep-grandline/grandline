@@ -9,6 +9,7 @@ import os
 import db
 import map_render
 import asyncio
+import json
 import aiohttp
 import random
 from typing import Literal
@@ -2216,9 +2217,10 @@ async def admin_help(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-# /test crewinfo — working space for the crew card. The sample crew lives in memory
-# (resets on restart); its banner is stored as data/banners/test.jpg.
+# /test crewinfo — working space for the crew card. Name, description and flag link are
+# saved to data/test_crewinfo.json so they survive restarts; the banner is data/banners/test.jpg.
 CREWINFO_CREW_ID = "test"
+CREWINFO_FILE    = "data/test_crewinfo.json"
 CREWINFO = {
     "name":        "Rocks Pirates",
     "description": "The most notorious crew of their era.",
@@ -2238,6 +2240,26 @@ def _is_link(u):
     return bool(u) and u.startswith(("http://", "https://"))
 
 
+def _load_crewinfo():
+    try:
+        with open(CREWINFO_FILE, encoding="utf-8") as f:
+            saved = json.load(f)
+        for key in ("name", "description", "flag_url"):
+            if key in saved:
+                CREWINFO[key] = saved[key]
+    except (OSError, ValueError):
+        pass   # nothing saved yet
+
+
+def _save_crewinfo():
+    os.makedirs(os.path.dirname(CREWINFO_FILE), exist_ok=True)
+    with open(CREWINFO_FILE, "w", encoding="utf-8") as f:
+        json.dump({k: CREWINFO[k] for k in ("name", "description", "flag_url")}, f)
+
+
+_load_crewinfo()
+
+
 def _crewinfo_view(banner_file=None):
     """Crew card: banner, name/description/members beside the flag, Edit at the bottom right.
     banner_file: attachment name of the stored banner, or None for no banner."""
@@ -2245,6 +2267,8 @@ def _crewinfo_view(banner_file=None):
     text = f"## {c['name']}"
     if c["description"]:
         text += f"\n{c['description']}"
+    total = sum(b for _, b in c["members"] if b)
+    text += f"\n-# 💰 Total bounty ฿{total:,}"
     text += "\n\n**Members**\n" + "\n".join(
         f"- {n} (฿{b:,})" if b is not None else f"- {n} (bounty unknown)" for n, b in c["members"])
 
@@ -2324,6 +2348,7 @@ class CrewInfoModal(discord.ui.Modal):
         CREWINFO["name"]        = str(self.name_input.value).strip() or CREWINFO["name"]
         CREWINFO["description"] = str(self.desc_input.value).strip() or None
         CREWINFO["flag_url"]    = str(self.flag_input.value).strip() or None
+        _save_crewinfo()
 
         upload = self.banner_upload.values[0] if self.banner_upload.values else None
         link   = str(self.banner_link.value).strip()
