@@ -47,7 +47,7 @@ NO_JOB_ICON  = "👤"
 
 
 def _crew_card(crew_row, guild: discord.Guild):
-    """(view, files) for a crew card: one box with the stored banner, the name and description
+    """(view, files) for a crew card: one box with the name and description
     beside the jolly roger, the member list (captain first, each with a role icon), total
     bounty, and the ship line with the Edit button (captain only) beside it.
     The side bar takes the crew role's color."""
@@ -86,10 +86,6 @@ def _crew_card(crew_row, guild: discord.Guild):
     view  = discord.ui.LayoutView(timeout=None)
     files = []
     box   = discord.ui.Container(accent_colour=color)
-    path  = banners.banner_path(crew_row["id"])
-    if path:
-        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
-        files.append(discord.File(path, filename="banner.jpg"))
     # title, description, members and total bounty in one block, so the flag sits beside all of it
     body = f"{text}\n\n{roster}\n\n**Total bounty:** ฿{total:,}"
     if _is_url(crew_row["jolly_roger_url"]):
@@ -100,6 +96,11 @@ def _crew_card(crew_row, guild: discord.Guild):
     # ship line is the last line, with Edit beside it
     box.add_item(discord.ui.Section(
         discord.ui.TextDisplay(f"**Ship:** {crew_row['ship_name'] or '*none*'}"), accessory=edit))
+    # banner goes last, at the bottom of the card
+    path = banners.banner_path(crew_row["id"])
+    if path:
+        box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem("attachment://banner.jpg")))
+        files.append(discord.File(path, filename="banner.jpg"))
 
     view.add_item(box)
     return view, files
