@@ -69,7 +69,7 @@ def _crew_card(crew_row, guild: discord.Guild):
         else:
             roles = {r.name for r in member.roles} if member else set()
             icon  = next((JOB_ICONS[j] for j in JOB_ICONS if j in roles), NO_JOB_ICON)
-        lines.append(f"{icon} {name} (฿{m['bounty'] or 0:,})")
+        lines.append(f"- {name} ({icon} ฿{m['bounty'] or 0:,})")
     roster = "**Members**\n" + ("\n".join(lines) or "*None*")
     total  = sum(m["bounty"] or 0 for m in members)
 
