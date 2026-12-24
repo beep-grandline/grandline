@@ -11,7 +11,7 @@ from config import GUILD_ID
 
 SUMMONED_ROLE = "SUMMONED"
 THRONE_ROOM   = 1579330377577799741
-SUMMON_IMAGE  = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTM-0ItmgrXLocBREjgRj2aAMnm8sCIAxP2CXcsBLZViTadqiNJnHmGw_w&s=10"
+SUMMON_IMAGE  = "https://static0.polygonimages.com/wordpress/wp-content/uploads/2026/04/imu-on-the-throne-in-one-piece.jpg?w=1600&h=900&fit=crop"
 THRONE_HOOK   = "Throne"            # internal webhook name, never shown in posts
 THRONE_AVATAR = "https://images2.alphacoders.com/134/1347372.png"
 
