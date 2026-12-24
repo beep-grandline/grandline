@@ -1373,12 +1373,12 @@ async def gm_givefruit(interaction: discord.Interaction, target: discord.Member,
 # ── /gm giveitem ──────────────────────────────────────────────────────────────
 
 async def _giveitem_autocomplete(interaction: discord.Interaction, current: str):
-    from items import NAMED_ITEMS
+    """Item names from data/items.csv."""
     try:
         cur = current.lower()
         return [
             discord.app_commands.Choice(name=n, value=n)
-            for n in NAMED_ITEMS
+            for n in _all_items()
             if cur in n.lower()
         ][:25]
     except (discord.NotFound, Exception):
@@ -1387,7 +1387,7 @@ async def _giveitem_autocomplete(interaction: discord.Interaction, current: str)
 @gm_group.command(name="giveitem", description="Add an item to a player's inventory")
 @discord.app_commands.describe(
     target="The player",
-    name="Item name (select from list or type a custom name)",
+    name="Item name (must be in data/items.csv)",
     qty="Quantity (default 1)",
     keywords="Space-separated tags — leave blank for named items (auto-filled)",
 )
@@ -1414,6 +1414,14 @@ async def gm_giveitem(
     if qty < 1:
         await interaction.response.send_message("Quantity must be at least 1.", ephemeral=True)
         return
+
+    # only items listed in data/items.csv can be given; use the list's spelling
+    listed = {n.lower(): n for n in _all_items()}
+    if name.strip().lower() not in listed:
+        await interaction.response.send_message(
+            f"**{name}** isn't in the items list (data/items.csv). Pick one from the suggestions.", ephemeral=True)
+        return
+    name = listed[name.strip().lower()]
 
     # Auto-fill keywords from registry if this is a named item and none were provided
     definition = NAMED_ITEMS.get(name)
