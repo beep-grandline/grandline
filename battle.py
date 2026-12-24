@@ -354,6 +354,17 @@ def _handle_paw_teleport(actor, target, lines):
     lines.append(f"→ {target['name']} is sent flying toward **{island}**!")
 
 
+# ── Impact Dial ───────────────────────────────────────────────────────────────
+# Special (needs an "impact dial" in the inventory). Catch: the opponent's hit this
+# turn is absorbed into the dial instead of dealing damage. Release: the stored
+# damage is dealt back to the opponent.
+
+def _impact_catch(catcher, dmg, lines):
+    catcher["impact_stored"] = catcher.get("impact_stored", 0) + dmg
+    lines.append(f"→ 🐚 {catcher['name']} catches the blow in their Impact Dial! "
+                 f"(**{catcher['impact_stored']}** damage stored)")
+
+
 # ── Action resolution ─────────────────────────────────────────────────────────
 
 def _resolve_action(actor, target, action, move_name, opp_action):
@@ -467,6 +478,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 elif dmg > 0:
                     if atk_mult > 1.0:
                         dmg = max(1, round(dmg * atk_mult))
+                    if target.get("_catching"):
+                        _impact_catch(target, dmg, lines)
+                        return lines
                     target["hp"] = max(0, target["hp"] - dmg)
                     target["_hit_this_turn"] = True
                     lines.append(f"→{atk_tag} {target['name']} took **{dmg}** damage.")
@@ -567,6 +581,9 @@ def _resolve_action(actor, target, action, move_name, opp_action):
                 if total_dmg > 0:
                     if atk_mult > 1.0:
                         total_dmg = max(1, round(total_dmg * atk_mult))
+                    if target.get("_catching"):
+                        _impact_catch(target, total_dmg, lines)
+                        return lines
                     target["hp"] = max(0, target["hp"] - total_dmg)
                     target["_hit_this_turn"] = True
                 summary = f"→{atk_tag} {landed}/{hits} connected"
@@ -598,6 +615,19 @@ def _resolve_action(actor, target, action, move_name, opp_action):
     elif action == "dodge":
         if opp_action != "attack":
             lines.append(f"{actor['name']} attempts to dodge.")
+
+    elif action == "impact":
+        if move_name == "release":
+            stored = actor.pop("impact_stored", 0)
+            if stored <= 0:
+                lines.append(f"🐚 {actor['name']} presses the Impact Dial... but it's empty.")
+            else:
+                target["hp"] = max(0, target["hp"] - stored)
+                target["_hit_this_turn"] = True
+                lines.append(f"🐚💥 {actor['name']} slams the Impact Dial into {target['name']}! "
+                             f"**{stored}** damage released!")
+        elif opp_action != "attack":
+            lines.append(f"🐚 {actor['name']} holds up an Impact Dial, but nothing comes their way.")
 
     elif action == "charge":
         actor["charging"] = True
@@ -653,6 +683,7 @@ def create_battle(a_data, b_data):
             "fruit_id":       data.get("fruit_id", ""),
             "animal":         data.get("animal", ""),
             "is_zoan":        data.get("is_zoan", False),
+            "impact_dial":    data.get("impact_dial", False),
             "transform":      "base",
             "status_effects": [],
             "escaped":        False,
@@ -700,6 +731,9 @@ def resolve_turn(state, action_a, action_b):
         return 1
     fa["_turn_speed"] = _this_turn_speed(fa, act_a, move_a)
     fb["_turn_speed"] = _this_turn_speed(fb, act_b, move_b)
+    # an Impact Dial catch absorbs whatever hits this fighter this turn
+    fa["_catching"] = act_a == "impact" and move_a == "catch"
+    fb["_catching"] = act_b == "impact" and move_b == "catch"
 
     # ── Phase 2 paw check ─────────────────────────────────────────────────────
     # If a fighter has paw_incoming, the teleport fires this turn.
@@ -762,6 +796,9 @@ def resolve_turn(state, action_a, action_b):
         log += _resolve_action(second, first, act_s, move_s, opp_s)
     elif not second.get("escaped"):
         log.append(f"{second['name']} was knocked out before they could act!")
+
+    fa.pop("_catching", None)
+    fb.pop("_catching", None)
 
     # getting hit on the turn you charge breaks the charge
     for fighter, act in ((fa, act_a), (fb, act_b)):

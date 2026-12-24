@@ -182,6 +182,7 @@ def _build_fighter_data(player_row, member: discord.Member):
         "fruit_id": fruit_id,
         "animal":   _extract_animal(fruit_id),
         "is_zoan":  _is_zoan(fruit_id),
+        "impact_dial": any(i["name"].lower() == "impact dial" for i in db.get_inventory(str(member.id))),
     }
 
 
@@ -387,6 +388,55 @@ class MoveSelectView(discord.ui.View):
         self.add_item(MoveSelect(moves, battle_id, channel_id, side, fighter_a_id, fighter_b_id))
 
 
+# ── Special select (Zoan transforms, Impact Dial) ─────────────────────────────
+
+def _special_options(fighter) -> list:
+    options = []
+    if _is_zoan(fighter.get("fruit_id")):
+        current = fighter.get("transform", "base")
+        options += [discord.SelectOption(label=f"Transform: {label}", value=f"transform:{key}")
+                    for key, label in _TRANSFORM_LABELS.items() if key != current]
+    if fighter.get("impact_dial"):
+        stored = fighter.get("impact_stored", 0)
+        if stored:
+            options.append(discord.SelectOption(label=f"Impact Dial: Release ({stored} damage)", emoji="🐚",
+                                                value="impact:release",
+                                                description="Deal the stored damage to your opponent"))
+        else:
+            options.append(discord.SelectOption(label="Impact Dial: Catch", emoji="🐚", value="impact:catch",
+                                                description="Absorb your opponent's attack this turn"))
+    return options
+
+
+class SpecialSelect(discord.ui.Select):
+    def __init__(self, battle_view, side: str, options: list):
+        super().__init__(placeholder="Choose a special...", min_values=1, max_values=1, options=options)
+        self.battle_view = battle_view
+        self.side        = side
+
+    async def callback(self, interaction: discord.Interaction):
+        kind, value = self.values[0].split(":", 1)
+        for item in self.view.children:
+            item.disabled = True
+        bv = self.battle_view
+        waiting = "" if bv.fighter_b_id.startswith("npc:") else " Waiting for your opponent..."
+        if kind == "transform":
+            text = f"Transforming into **{_TRANSFORM_LABELS[value]}**."
+        elif value == "catch":
+            text = "🐚 Impact Dial ready to catch."
+        else:
+            text = "🐚 Releasing the Impact Dial."
+        await interaction.response.edit_message(content=text + waiting, view=self.view)
+        # specials cost a turn — submit like any other action
+        await bv._submit_action(interaction, self.side, [kind, value])
+
+
+class SpecialSelectView(discord.ui.View):
+    def __init__(self, battle_view, side: str, options: list):
+        super().__init__(timeout=120)
+        self.add_item(SpecialSelect(battle_view, side, options))
+
+
 # ── Transform select (Zoan special) ───────────────────────────────────────────
 
 class TransformSelect(discord.ui.Select):
@@ -551,17 +601,16 @@ class BattleView(discord.ui.View):
             await interaction.response.send_message("Battle not found.", ephemeral=True)
             return
         fighter = state["fighters"][side]
-        if not _is_zoan(fighter.get("fruit_id")):
+        options = _special_options(fighter)
+        if not options:
             await interaction.response.send_message(
                 "You have no special abilities.", ephemeral=True
             )
             return
-        current = fighter.get("transform", "base")
-        view    = TransformSelectView(self, side, current)
-        await interaction.response.send_message(
-            f"Current form: **{_TRANSFORM_LABELS.get(current, 'Base')}**. Choose a transformation:",
-            view=view, ephemeral=True,
-        )
+        text = "Choose a special:"
+        if _is_zoan(fighter.get("fruit_id")):
+            text = f"Current form: **{_TRANSFORM_LABELS.get(fighter.get('transform', 'base'), 'Base')}**. " + text
+        await interaction.response.send_message(text, view=SpecialSelectView(self, side, options), ephemeral=True)
 
 
 # ── Challenge view ────────────────────────────────────────────────────────────
