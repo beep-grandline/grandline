@@ -1215,6 +1215,45 @@ async def gm_repair(
         f"HP: **{new_hp}/{max_hp}**"
     )
 
+@gm_group.command(name="rename", description="Rename a crew (also renames its role)")
+@discord.app_commands.describe(crew="Crew to rename", name="New crew name")
+@discord.app_commands.autocomplete(crew=_crew_name_autocomplete)
+async def gm_rename(interaction: discord.Interaction, crew: str, name: str):
+    if not is_gm(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    crew_row = db.get_crew(crew) or db.get_crew_by_name(crew)
+    if not crew_row:
+        await interaction.response.send_message("Crew not found.", ephemeral=True)
+        return
+    name = name.strip()[:100]
+    if not name:
+        await interaction.response.send_message("The new name can't be empty.", ephemeral=True)
+        return
+    other = db.get_crew_by_name(name)
+    if other and other["id"] != crew_row["id"]:
+        await interaction.response.send_message(f"A crew named **{name}** already exists.", ephemeral=True)
+        return
+    clash = discord.utils.find(lambda r: r.name.lower() == name.lower() and str(r.id) != str(crew_row["id"]),
+                               interaction.guild.roles)
+    if clash:
+        await interaction.response.send_message(f"A role named **{name}** already exists.", ephemeral=True)
+        return
+
+    old  = crew_row["name"]
+    role = interaction.guild.get_role(int(crew_row["id"])) if str(crew_row["id"]).isdigit() else None
+    note = ""
+    if role:
+        try:
+            await role.edit(name=name)
+        except discord.HTTPException:
+            note = "\n-# Couldn't rename the role (the bot's role may be below it), so only the database changed."
+    else:
+        note = "\n-# The crew's role wasn't found, so only the database changed."
+    db.upsert_crew(crew_row["id"], name)
+    await interaction.response.send_message(f"✏️ **{old}** is now **{name}**.{note}")
+
+
 @gm_group.command(name="register", description="Manually register a player (backup for the role picker)")
 @discord.app_commands.describe(target="The player to register")
 async def gm_register(interaction: discord.Interaction, target: discord.Member):
@@ -1509,6 +1548,7 @@ async def gm_help(interaction: discord.Interaction):
         ("/gm addrolls",  "Add rolls to a crew for events (crew, amount, optional cap)"),
         ("/gm addwalk",   "Add walk rolls to a player for events (target, amount, optional cap)"),
         ("/gm crew",      "Create a new crew (name, captain, color)"),
+        ("/gm rename",    "Rename a crew and its role (crew, name)"),
         ("/gm disband",   "Disband a crew by name"),
         ("/gm register",  "Manually register a player — backup if the role picker fails (target)"),
         ("/gm remove",    "Remove a player from the game"),
