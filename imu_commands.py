@@ -44,6 +44,7 @@ async def _throne_send(channel, content: str, embed=discord.utils.MISSING):
 
 
 DICTATOR_ROLE = "Dictator"
+SUMMON_ROLES  = {DICTATOR_ROLE, "beep"}   # roles that may use /imu summon
 
 
 def _is_dictator(interaction: discord.Interaction) -> bool:
@@ -60,7 +61,7 @@ imu_group = discord.app_commands.Group(
 @imu_group.command(name="summon", description="Summon a user to the Throne Room")
 @discord.app_commands.describe(target="Who to summon")
 async def imu_summon(interaction: discord.Interaction, target: discord.Member):
-    if not _is_dictator(interaction):
+    if not any(r.name in SUMMON_ROLES for r in interaction.user.roles):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
 
