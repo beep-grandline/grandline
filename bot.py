@@ -2477,6 +2477,51 @@ async def test_battle(interaction: discord.Interaction):
     await start_test_battle(interaction)
 
 
+def _battle_mockup_view():
+    """Components V2 mockup of the battle screen — layout only, buttons do nothing."""
+    from battle import hp_bar
+    fighters = [("Tester", 100, 100), ("Mr. 1", 170, 200)]
+    hp_lines = "\n".join(f"**{n}**\n`{hp_bar(hp, mx)}` {hp}/{mx} HP" for n, hp, mx in fighters)
+    log = ("Tester threw a punch!\n"
+           "→ Mr. 1 took **30** damage.\n"
+           "Mr. 1 takes a defensive stance.")
+
+    async def _noop(interaction: discord.Interaction):
+        await interaction.response.send_message("Layout test — buttons don't do anything yet.", ephemeral=True)
+
+    def _btn(label, style):
+        b = discord.ui.Button(label=label, style=style)
+        b.callback = _noop
+        return b
+
+    small = discord.SeparatorSpacing.small
+    box = discord.ui.Container(
+        discord.ui.TextDisplay("## ⚔️ Tester vs Mr. 1\n-# Turn 1"),
+        discord.ui.Separator(spacing=small),
+        discord.ui.TextDisplay(hp_lines),
+        discord.ui.Separator(spacing=small),
+        discord.ui.TextDisplay(log),
+        discord.ui.Separator(spacing=small),
+        discord.ui.ActionRow(_btn("Attack", discord.ButtonStyle.danger),
+                             _btn("Block", discord.ButtonStyle.secondary),
+                             _btn("Dodge", discord.ButtonStyle.secondary),
+                             _btn("Escape", discord.ButtonStyle.secondary)),
+        discord.ui.ActionRow(_btn("Charge ⚡", discord.ButtonStyle.primary),
+                             _btn("Special", discord.ButtonStyle.primary)),
+    )
+    view = discord.ui.LayoutView(timeout=600)
+    view.add_item(box)
+    return view
+
+
+@test_group.command(name="battleembed", description="Workshop the battle screen as Components V2 (mockup)")
+async def test_battleembed(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(view=_battle_mockup_view())
+
+
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
 async def test_crewinfo(interaction: discord.Interaction):
     if not is_admin(interaction):
