@@ -883,13 +883,13 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
 
 # ── test battle (used by /test battle) ────────────────────────────────────────
 
-TEST_NPC_ID = "wapol"
+TEST_NPC_ID = "daz"   # Mr. 1
 
 
 async def start_test_battle(interaction: discord.Interaction):
-    """Sandbox fight against the Wapol NPC from anywhere: built with the same code as
-    /engage, but you start at full HP and nothing is saved (no HP loss, no stat growth,
-    Wapol isn't marked defeated)."""
+    """Sandbox fight against the test NPC (TEST_NPC_ID) from anywhere: built with the same
+    code as /engage, but you start at full HP and nothing is saved (no HP loss, no stat
+    growth, the NPC isn't marked defeated)."""
     uid    = str(interaction.user.id)
     player = db.get_player(uid)
     if not player:
