@@ -243,7 +243,7 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
     for side_key in ("a", "b"):
         f = state["fighters"][side_key]
         fid = str(f["id"])
-        if not fid.startswith("npc:"):
+        if not fid.startswith("npc:") and not state.get("test"):   # /test battle changes nothing
             db.update_player_hp(fid, max(0, f["hp"]))
 
     if battle_logic.is_finished(state):
@@ -259,7 +259,7 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
 
         # NPCs knocked out stay defeated for good
         for f in state["fighters"].values():
-            if str(f["id"]).startswith("npc:") and f["hp"] <= 0:
+            if str(f["id"]).startswith("npc:") and f["hp"] <= 0 and not state.get("test"):
                 db.mark_npc_defeated(str(f["id"])[4:])
 
         growth_lines = []
@@ -270,7 +270,7 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
         for side_key in ("a", "b"):
             f   = state["fighters"][side_key]
             fid = str(f["id"])
-            if fid.startswith("npc:"):
+            if fid.startswith("npc:") or state.get("test"):
                 continue
             rolls  = game.WIN_GROWTH_ROLLS if winner_key == side_key else game.LOSS_GROWTH_ROLLS
             opp    = state["fighters"]["b" if side_key == "a" else "a"]
@@ -877,6 +877,47 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
             raise
     except Exception:
         # message never reached the channel — don't leave an orphaned battle
+        db.delete_battle(battle_id)
+        raise
+
+
+# ── test battle (used by /test battle) ────────────────────────────────────────
+
+TEST_NPC_ID = "wapol"
+
+
+async def start_test_battle(interaction: discord.Interaction):
+    """Sandbox fight against the Wapol NPC from anywhere: built with the same code as
+    /engage, but you start at full HP and nothing is saved (no HP loss, no stat growth,
+    Wapol isn't marked defeated)."""
+    uid    = str(interaction.user.id)
+    player = db.get_player(uid)
+    if not player:
+        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
+        return
+    if db.get_battle_by_player(uid):
+        await interaction.response.send_message("You're already in a battle. Use `/forfeit` to end it first.", ephemeral=True)
+        return
+    npc_row = get_npc_by_id(TEST_NPC_ID)
+    if not npc_row:
+        await interaction.response.send_message(f"NPC `{TEST_NPC_ID}` isn't in npcs.csv.", ephemeral=True)
+        return
+
+    a_data       = _build_fighter_data(player, interaction.user)
+    a_data["hp"] = a_data["max_hp"]
+    state        = battle_logic.create_battle(a_data, build_npc_fighter(npc_row))
+    state["test"] = True
+    channel_id   = str(interaction.channel_id)
+    battle_id    = str(uuid.uuid4())
+    db.create_battle(battle_id, channel_id, uid, f"npc:{TEST_NPC_ID}", state)
+
+    view = BattleView(fighter_a_id=uid, fighter_b_id=f"npc:{TEST_NPC_ID}",
+                      battle_id=battle_id, channel_id=channel_id)
+    try:
+        await interaction.response.send_message(content=f"<@{uid}> 🧪 test battle", embed=_battle_embed(state), view=view)
+        msg = await interaction.original_response()
+        db.set_battle_message(battle_id, str(msg.id))
+    except Exception:
         db.delete_battle(battle_id)
         raise
 

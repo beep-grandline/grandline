@@ -2468,6 +2468,15 @@ class CrewInfoModal(discord.ui.Modal):
             await interaction.followup.send(problem, ephemeral=True)
 
 
+@test_group.command(name="battle", description="Sandbox battle against Wapol (nothing is saved)")
+async def test_battle(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    from battle_commands import start_test_battle
+    await start_test_battle(interaction)
+
+
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
 async def test_crewinfo(interaction: discord.Interaction):
     if not is_admin(interaction):
