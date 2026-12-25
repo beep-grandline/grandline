@@ -2477,13 +2477,15 @@ async def test_battle(interaction: discord.Interaction):
     await start_test_battle(interaction)
 
 
-def _battle_mockup_view(tester_avatar):
+def _battle_mockup_view():
     """Components V2 mockup of the battle screen — layout only, buttons do nothing.
-    Each fighter is a section with their picture as a thumbnail on the right."""
+    Each fighter is a section with a thumbnail on the right (random NPC pictures)."""
     from battle import hp_bar
-    from npcs import get_npc_by_id
-    mr1 = get_npc_by_id("daz") or {}
-    fighters = [("Tester", 100, 100, tester_avatar), ("Mr. 1", 170, 200, mr1.get("url") or tester_avatar)]
+    pics = []
+    with open("data/npcs.csv", newline="", encoding="utf-8") as f:
+        pics = [r["url"] for r in csv.DictReader(f) if (r.get("url") or "").startswith("http")]
+    a, b = random.sample(pics, 2)
+    fighters = [("Tester", 100, 100, a), ("Mr. 1", 170, 200, b)]
     log = ("Tester threw a punch!\n"
            "→ Mr. 1 took **30** damage.\n"
            "Mr. 1 takes a defensive stance.")
@@ -2523,7 +2525,7 @@ async def test_battleembed(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=_battle_mockup_view(interaction.user.display_avatar.url))
+    await interaction.response.send_message(view=_battle_mockup_view())
 
 
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
