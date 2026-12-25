@@ -2477,11 +2477,13 @@ async def test_battle(interaction: discord.Interaction):
     await start_test_battle(interaction)
 
 
-def _battle_mockup_view():
-    """Components V2 mockup of the battle screen — layout only, buttons do nothing."""
+def _battle_mockup_view(tester_avatar):
+    """Components V2 mockup of the battle screen — layout only, buttons do nothing.
+    Each fighter is a section with their picture as a thumbnail on the right."""
     from battle import hp_bar
-    fighters = [("Tester", 100, 100), ("Mr. 1", 170, 200)]
-    hp_lines = "\n".join(f"**{n}**\n`{hp_bar(hp, mx)}` {hp}/{mx} HP" for n, hp, mx in fighters)
+    from npcs import get_npc_by_id
+    mr1 = get_npc_by_id("daz") or {}
+    fighters = [("Tester", 100, 100, tester_avatar), ("Mr. 1", 170, 200, mr1.get("url") or tester_avatar)]
     log = ("Tester threw a punch!\n"
            "→ Mr. 1 took **30** damage.\n"
            "Mr. 1 takes a defensive stance.")
@@ -2498,7 +2500,9 @@ def _battle_mockup_view():
     box = discord.ui.Container(
         discord.ui.TextDisplay("## ⚔️ Tester vs Mr. 1\n-# Turn 1"),
         discord.ui.Separator(spacing=small),
-        discord.ui.TextDisplay(hp_lines),
+        *[discord.ui.Section(discord.ui.TextDisplay(f"**{n}**\n`{hp_bar(hp, mx)}` {hp}/{mx} HP"),
+                             accessory=discord.ui.Thumbnail(img))
+          for n, hp, mx, img in fighters],
         discord.ui.Separator(spacing=small),
         discord.ui.TextDisplay(log),
         discord.ui.Separator(spacing=small),
@@ -2519,7 +2523,7 @@ async def test_battleembed(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=_battle_mockup_view())
+    await interaction.response.send_message(view=_battle_mockup_view(interaction.user.display_avatar.url))
 
 
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
