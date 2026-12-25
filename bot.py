@@ -2477,15 +2477,15 @@ async def test_battle(interaction: discord.Interaction):
     await start_test_battle(interaction)
 
 
-def _battle_mockup_view():
+MOCKUP_IMAGES = ["img/boat.png", "img/maptest.png", "img/rocks.png",
+                 "img/ship_bg.png", "img/spyglass.png", "img/spyglass1.png"]
+
+
+def _battle_mockup_view(pic_a, pic_b):
     """Components V2 mockup of the battle screen — layout only, buttons do nothing.
-    Each fighter is a section with a thumbnail on the right (random NPC pictures)."""
+    Each fighter is a section with a thumbnail on the right; pic_a/pic_b are attachment names."""
     from battle import hp_bar
-    pics = []
-    with open("data/npcs.csv", newline="", encoding="utf-8") as f:
-        pics = [r["url"] for r in csv.DictReader(f) if (r.get("url") or "").startswith("http")]
-    a, b = random.sample(pics, 2)
-    fighters = [("Tester", 100, 100, a), ("Mr. 1", 170, 200, b)]
+    fighters = [("Tester", 100, 100, f"attachment://{pic_a}"), ("Mr. 1", 170, 200, f"attachment://{pic_b}")]
     log = ("Tester threw a punch!\n"
            "→ Mr. 1 took **30** damage.\n"
            "Mr. 1 takes a defensive stance.")
@@ -2525,7 +2525,11 @@ async def test_battleembed(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=_battle_mockup_view())
+    # two random pictures from the bot's img/ folder, sent along as attachments
+    paths = random.sample(MOCKUP_IMAGES, 2)
+    names = [os.path.basename(p) for p in paths]
+    await interaction.response.send_message(view=_battle_mockup_view(*names),
+                                            files=[discord.File(p, filename=n) for p, n in zip(paths, names)])
 
 
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
