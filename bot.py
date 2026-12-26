@@ -1272,22 +1272,38 @@ async def gm_register(interaction: discord.Interaction, target: discord.Member):
     )
 
 
-@gm_group.command(name="remove", description="Remove a player from the player list")
+@gm_group.command(name="remove", description="Remove a player from the game and take away their game roles")
 @discord.app_commands.describe(target="The player to remove")
 async def gm_remove(interaction: discord.Interaction, target: discord.Member):
     if not is_gm(interaction):
         await interaction.response.send_message("You don't have permission to use this.", ephemeral=True)
         return
+    await interaction.response.defer()
     uid = str(target.id)
-    if not db.get_player(uid):
-        await interaction.response.send_message(
-            f"**{target.display_name}** is not registered.", ephemeral=True
-        )
-        return
-    db.delete_player(uid)
-    await interaction.response.send_message(
-        f"**{target.display_name}** has been removed from the player list."
-    )
+
+    # game roles: allegiance, Captain, any crew role, any job role
+    crew_ids  = {str(c["id"]) for c in db.get_all_crews()}
+    game_role = set(ALLEGIANCE_ROLES) | set(JOB_ROLES)
+    strip = [r for r in target.roles
+             if r.name in game_role or r.name.lower() == "captain" or str(r.id) in crew_ids]
+    removed_roles = []
+    for r in strip:
+        try:
+            await target.remove_roles(r)
+            removed_roles.append(r.name)
+        except discord.HTTPException:
+            pass
+
+    was_registered = bool(db.get_player(uid))
+    if was_registered:
+        db.delete_player(uid)
+
+    lines = [f"**{target.display_name}** has been removed from the game." if was_registered
+             else f"**{target.display_name}** wasn't registered."]
+    lines.append("Roles removed: " + (", ".join(removed_roles) if removed_roles else "none"))
+    if len(removed_roles) < len(strip):
+        lines.append("-# Some roles couldn't be removed (the bot's role may be below them).")
+    await interaction.followup.send("\n".join(lines))
 
 
 @gm_group.command(name="position", description="Check a player's raw hex coordinates")
@@ -2712,13 +2728,17 @@ async def _roll_fruit(interaction: discord.Interaction):
 
 
 async def _assign_allegiance(interaction: discord.Interaction, role_name: str):
+    registered = bool(db.get_player(str(interaction.user.id)))
     for rname in ALLEGIANCE_ROLES:
         existing = discord.utils.get(interaction.guild.roles, name=rname)
         if existing and existing in interaction.user.roles:
-            await interaction.response.send_message(
-                f"You already have the **{rname}** role.", ephemeral=True
-            )
-            return
+            if registered:
+                await interaction.response.send_message(
+                    f"You already have the **{rname}** role.", ephemeral=True
+                )
+                return
+            # not in the game (e.g. removed by a GM): drop the leftover role so they can pick again
+            await interaction.user.remove_roles(existing)
     role = discord.utils.get(interaction.guild.roles, name=role_name)
     if not role:
         await interaction.response.send_message(
