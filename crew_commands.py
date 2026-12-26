@@ -46,6 +46,26 @@ JOB_ICONS    = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman
 NO_JOB_ICON  = "👤"
 
 
+class CrewEditButton(discord.ui.DynamicItem[discord.ui.Button], template=r"crewedit:(?P<crew>.+)"):
+    """The crew card's Edit button. Its custom id carries the crew id, so it keeps working
+    after the bot restarts (registered with bot.add_dynamic_items)."""
+    def __init__(self, crew_id: str):
+        super().__init__(discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary,
+                                           custom_id=f"crewedit:{crew_id}"))
+        self.crew_id = crew_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["crew"])
+
+    async def callback(self, interaction: discord.Interaction):
+        crew = db.get_crew(self.crew_id)
+        if not crew or str(crew["captain_id"]) != str(interaction.user.id):
+            await interaction.response.send_message("Only the captain can edit the crew.", ephemeral=True)
+            return
+        await interaction.response.send_modal(CrewCardModal(crew))
+
+
 def _crew_card(crew_row, guild: discord.Guild):
     """(view, files) for a crew card: one box with the name and description
     beside the jolly roger, the member list (captain first, each with a role icon), total
@@ -73,15 +93,7 @@ def _crew_card(crew_row, guild: discord.Guild):
     roster = "**Members**\n" + ("\n".join(lines) or "*None*")
     total  = sum(m["bounty"] or 0 for m in members)
 
-    edit = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
-
-    async def _edit(interaction: discord.Interaction):
-        crew = db.get_crew(crew_row["id"])
-        if not crew or str(crew["captain_id"]) != str(interaction.user.id):
-            await interaction.response.send_message("Only the captain can edit the crew.", ephemeral=True)
-            return
-        await interaction.response.send_modal(CrewCardModal(crew))
-    edit.callback = _edit
+    edit = CrewEditButton(crew_row["id"])
 
     view  = discord.ui.LayoutView(timeout=None)
     files = []
@@ -139,6 +151,8 @@ class CrewCardModal(discord.ui.Modal):
         if not crew:
             await interaction.response.send_message("This crew doesn't exist anymore.", ephemeral=True)
             return
+        # reading uploads and downloading links can take longer than Discord's 3 seconds
+        await interaction.response.defer()
         problems = []
 
         # description and ship name (empty clears them)
@@ -177,8 +191,8 @@ class CrewCardModal(discord.ui.Modal):
             problems.append(f"Couldn't read that banner image ({type(e).__name__}), so the old banner was kept.")
 
         view, files = _crew_card(db.get_crew(crew["id"]), interaction.guild)
-        await interaction.response.edit_message(view=view, attachments=files,
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await interaction.edit_original_response(view=view, attachments=files,
+                                                 allowed_mentions=discord.AllowedMentions.none())
         if problems:
             await interaction.followup.send("\n".join(problems), ephemeral=True)
 

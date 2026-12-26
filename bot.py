@@ -138,6 +138,8 @@ async def on_ready():
     bot.add_view(FruitPicker())
     bot.add_view(GameRolesView())
     bot.add_view(ServerRolesView())
+    from crew_commands import CrewEditButton
+    bot.add_dynamic_items(CrewEditButton)   # crew card Edit buttons keep working after a restart
     await app_emojis.load(bot)
     print(f"Loaded {len(app_emojis.EMOJIS)} app emojis")
     bot.tree.clear_commands(guild=None)
