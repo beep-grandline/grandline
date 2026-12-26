@@ -525,6 +525,18 @@ def set_pending_action(battle_id, side, action):
     return row is not None and row["pending_a"] is not None and row["pending_b"] is not None
  
  
+def take_pending_actions(battle_id):
+    """Claims a ready turn: returns (action_a, action_b) and clears them in one step, or
+    (None, None) if either side hasn't acted yet. Only one caller can claim a turn, so a
+    turn can't be resolved twice when both players (or repeat clicks) land at once."""
+    pa, pb = get_pending_actions(battle_id)
+    if not pa or not pb:
+        return None, None
+    db.execute("UPDATE battles SET pending_a=NULL, pending_b=NULL WHERE battle_id=?", (battle_id,))
+    db.commit()
+    return pa, pb
+
+
 def get_pending_actions(battle_id):
     """
     Returns (action_a, action_b) as Python lists, or None for each if not yet submitted.

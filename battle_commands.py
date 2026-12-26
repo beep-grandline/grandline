@@ -85,55 +85,49 @@ def _log_text(log):
     return text if len(text) <= 3000 else "…" + text[-2999:]
 
 
-def _finished_embed(state):
-    fa = state["fighters"]["a"]
-    fb = state["fighters"]["b"]
-
+def _finished_view(state, growth_lines=None, pings=""):
+    """End-of-battle screen, same style as the battle screen: result title, both
+    fighters with their pictures, the last turn's log, and any stat growth."""
+    fa, fb     = state["fighters"]["a"], state["fighters"]["b"]
     end_reason = state.get("end_reason", "hp")
     winner     = state.get("winner")
 
     if end_reason == "teleport":
-        target_name = state.get("teleport_target", "Someone")
-        island      = state.get("teleport_island", "somewhere far away")
-        title       = f"Battle Over"
-        desc        = f"*{target_name} was sent flying to {island}...*"
+        title = "Battle Over"
+        note  = f"*{state.get('teleport_target', 'Someone')} was sent flying to {state.get('teleport_island', 'somewhere far away')}...*"
     elif end_reason == "escape":
-        title = "Battle Over"
-        desc  = "*One fighter fled the scene.*"
+        title, note = "Battle Over", "*One fighter fled the scene.*"
     elif winner == "draw":
-        title = "Draw!"
-        desc  = None
+        title, note = "Draw!", None
     elif winner in ("a", "b"):
-        title = f"🏆  {state['fighters'][winner]['name']} wins!"
-        desc  = None
+        title, note = f"🏆 {state['fighters'][winner]['name']} wins!", None
     else:
-        title = "Battle Over"
-        desc  = None
+        title, note = "Battle Over", None
 
-    embed = discord.Embed(title=title, color=0x2d9e5f)
-    embed.set_author(name=f"⚔  {fa['name']}  vs  {fb['name']}")
-
-    # build the whole body in the description so there are no blank
-    # field-name gaps between the HP bars and the log
-    parts = []
-    if desc:
-        parts.append(desc)
-    parts.append("\n".join(battle_logic.status_block(state)))
-    log = state.get("log", [])
+    small  = discord.SeparatorSpacing.small
+    header = f"## {title}\n-# ⚔️ {fa['name']} vs {fb['name']}"
+    if note:
+        header += f"\n{note}"
+    box = discord.ui.Container(discord.ui.TextDisplay(header), discord.ui.Separator(spacing=small))
+    for f in (fa, fb):
+        if f.get("avatar"):
+            box.add_item(discord.ui.Section(discord.ui.TextDisplay(_fighter_line(f)),
+                                            accessory=SizedThumbnail(f["avatar"])))
+        else:
+            box.add_item(discord.ui.TextDisplay(_fighter_line(f)))
+    log = [l for l in state.get("log", []) if not l.startswith("**──") and "wins!" not in l]
     if log:
-        # the win is shown in the title — never let a stray "wins!" line in the
-        # log repeat it, and drop the turn header
-        lines   = [l for l in log
-                   if not l.startswith("**──") and "wins!" not in l]
-        log_str = "\n".join(lines).strip()
-        if log_str:
-            parts.append(log_str)
+        box.add_item(discord.ui.Separator(spacing=small))
+        box.add_item(discord.ui.TextDisplay(_log_text(log)))
+    if growth_lines:
+        box.add_item(discord.ui.Separator(spacing=small))
+        box.add_item(discord.ui.TextDisplay("**📈 Growth**\n" + "\n".join(growth_lines)))
 
-    body = "\n".join(parts)
-    if len(body) > 4096:
-        body = body[-4093:] + "..."
-    embed.description = body
-    return embed
+    view = discord.ui.LayoutView()
+    if pings:
+        view.add_item(discord.ui.TextDisplay(pings))
+    view.add_item(box)
+    return view
 
 
 def _build_fighter_data(player_row, member: discord.Member):
@@ -192,9 +186,11 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
     Called when both players have pending actions.
     Resolves the turn, updates the battle message, cleans up if finished.
     """
-    action_a, action_b = db.get_pending_actions(battle_id)
+    # claim the turn before any await, so a second click or the other player's
+    # simultaneous click can't resolve the same turn again
+    action_a, action_b = db.take_pending_actions(battle_id)
     if not action_a or not action_b:
-        return  # already resolved by the other player's interaction
+        return  # not ready, or already claimed by another interaction
 
     state = db.get_battle_state(battle_id)
     if not state or state["status"] != "active":
@@ -286,17 +282,14 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
                 from urls import KUMA_TELEPORT_IMAGE
                 victim_id = str(state.get("teleport_target_id", ""))
                 mention   = f"<@{victim_id}>" if victim_id and not victim_id.startswith("npc:") else state.get("teleport_target", "Someone")
-                embed = discord.Embed(
-                    description=f"{mention} was sent flying far away...",
-                    color=0x1a2744,
-                )
-                embed.set_image(url=KUMA_TELEPORT_IMAGE)
-                await channel.send(embed=embed)
+                view = discord.ui.LayoutView()
+                view.add_item(discord.ui.Container(
+                    discord.ui.TextDisplay(f"{mention} was sent flying far away..."),
+                    discord.ui.MediaGallery(discord.MediaGalleryItem(KUMA_TELEPORT_IMAGE)),
+                ))
+                await channel.send(view=view)
             else:
-                embed = _finished_embed(state)
-                if growth_lines:
-                    embed.add_field(name="📈 Growth", value="\n".join(growth_lines), inline=False)
-                await channel.send(content=pings or None, embed=embed)
+                await channel.send(view=_finished_view(state, growth_lines, pings))
         finally:
             db.delete_battle(battle_id)
     else:
@@ -988,8 +981,7 @@ async def forfeit_cmd(interaction: discord.Interaction):
         await old_msg.delete()
         state["status"] = "finished"
         state["winner"] = "b" if fa["id"] == uid else "a"
-        embed = _finished_embed(state)
-        await channel.send(embed=embed)
+        await channel.send(view=_finished_view(state))
     except Exception:
         pass
 
