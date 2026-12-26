@@ -684,6 +684,7 @@ def create_battle(a_data, b_data):
             "animal":         data.get("animal", ""),
             "is_zoan":        data.get("is_zoan", False),
             "impact_dial":    data.get("impact_dial", False),
+            "avatar":         data.get("avatar"),   # thumbnail on the battle screen (None = no picture)
             "transform":      "base",
             "status_effects": [],
             "escaped":        False,

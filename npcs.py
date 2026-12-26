@@ -157,6 +157,7 @@ def build_npc_fighter(npc_row) -> dict:
         "aggro":              int(npc_row.get("aggro") or DEFAULT_AGGRO),
         "initiate":           int(npc_row.get("initiate") or 0),
         "affiliation":        (npc_row.get("affiliation") or "").strip().lower(),
+        "avatar":             (npc_row.get("url") or "").strip() or None,
         "charging":           False,
         "priority_next_turn": False,
         "escaped":            False,

@@ -57,34 +57,32 @@ _TRANSFORM_LABELS = {
 
 # ── Embed builders ────────────────────────────────────────────────────────────
 
-def _battle_embed(state, log=None):
-    fa = state["fighters"]["a"]
-    fb = state["fighters"]["b"]
+THUMB_SMALL = 4   # Discord's preview thumbnail "size" value for a small thumbnail
 
-    turn = state["turn"]
-    embed = discord.Embed(
-        title  = f"Turn {turn}" if turn > 0 else "Battle Start",
-        color  = 0x1a3f6b,
-    )
-    embed.set_author(name=f"⚔  {fa['name']}  vs  {fb['name']}")
 
-    # build the whole body in the description so there are no blank
-    # field-name gaps between the HP bars and the log
-    parts = ["\n".join(battle_logic.status_block(state))]
-    if log:
-        lines   = [l for l in log if not l.startswith("**──")]
-        log_str = "\n".join(lines).strip()
-        if log_str:
-            parts.append(log_str)
-    else:
-        parts.append("Battle started! Choose your action.")
-    desc = "\n".join(parts)
-    if len(desc) > 4096:
-        desc = desc[:4093] + "..."
-    embed.description = desc
+class SizedThumbnail(discord.ui.Thumbnail):
+    """Thumbnail that also sends Discord's preview `size` field (discord.py doesn't know it yet)."""
+    def __init__(self, media, size=THUMB_SMALL, **kwargs):
+        super().__init__(media, **kwargs)
+        self.size = size
 
-    embed.set_footer(text="Choose your action")
-    return embed
+    def to_component_dict(self):
+        base = super().to_component_dict()
+        base["size"] = self.size
+        return base
+
+
+def _fighter_line(f):
+    burned = any(e["type"] == "burn" for e in f.get("status_effects", []))
+    return (f"**{f['name']}**{' 🔥' if burned else ''}\n"
+            f"`{battle_logic.hp_bar(f['hp'], f['max_hp'])}` {f['hp']}/{f['max_hp']} HP")
+
+
+def _log_text(log):
+    """Turn log for the screen: drops the turn header and any stray "wins!" line."""
+    lines = [l for l in (log or []) if not l.startswith("**──") and "wins!" not in l]
+    text  = "\n".join(lines).strip() or "Battle started! Choose your action."
+    return text if len(text) <= 3000 else "…" + text[-2999:]
 
 
 def _finished_embed(state):
@@ -183,6 +181,7 @@ def _build_fighter_data(player_row, member: discord.Member):
         "animal":   _extract_animal(fruit_id),
         "is_zoan":  _is_zoan(fruit_id),
         "impact_dial": any(i["name"].lower() == "impact dial" for i in db.get_inventory(str(member.id))),
+        "avatar":   str(member.display_avatar.url),
     }
 
 
@@ -311,26 +310,19 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
             None
         )
 
+        if kuma_warn:
+            victim_id = str(kuma_warn["id"])
+            ping      = f"<@{victim_id}>" if not victim_id.startswith("npc:") else kuma_warn["name"]
+        else:
+            ping      = pings
         view = BattleView(
             fighter_a_id=row["fighter_a_id"],
             fighter_b_id=row["fighter_b_id"],
             battle_id=battle_id,
             channel_id=row["channel_id"],
+            state=state, log=log, pings=ping, kuma=kuma_warn,
         )
-
-        if kuma_warn:
-            from urls import KUMA_TELEPORT_WARN
-            victim_id = str(kuma_warn["id"])
-            mention   = f"<@{victim_id}>" if not victim_id.startswith("npc:") else kuma_warn["name"]
-            warn_embed = discord.Embed(
-                description='*"If you could take a vacation, where would you go?"*',
-                color=0x1a2744,
-            )
-            warn_embed.set_image(url=KUMA_TELEPORT_WARN)
-            new_msg = await channel.send(content=mention, embed=warn_embed, view=view)
-        else:
-            embed   = _battle_embed(state, log)
-            new_msg = await channel.send(content=pings or None, embed=embed, view=view)
+        new_msg = await channel.send(view=view)
 
         db.set_battle_message(battle_id, str(new_msg.id))
 
@@ -473,9 +465,12 @@ class TransformSelectView(discord.ui.View):
 
 # ── Battle view ───────────────────────────────────────────────────────────────
 
-class BattleView(discord.ui.View):
+class BattleView(discord.ui.LayoutView):
+    """The battle screen (Components V2): title, each fighter with a small picture,
+    the turn log, and the action buttons. `kuma` swaps the body for Kuma's paw warning."""
     def __init__(self, fighter_a_id: str, fighter_b_id: str,
-                 battle_id: str, channel_id: str):
+                 battle_id: str, channel_id: str,
+                 state: dict = None, log: list = None, pings: str = "", kuma=None):
         # No timeout: the battle's lifecycle is owned solely by its DB row.
         # A timeout here would let a stale per-turn view delete an active
         # battle out from under the players ("Battle not found"). The battle
@@ -485,6 +480,51 @@ class BattleView(discord.ui.View):
         self.fighter_b_id = fighter_b_id
         self.battle_id    = battle_id
         self.channel_id   = channel_id
+        self._build(state or db.get_battle_state(battle_id), log, pings, kuma)
+
+    def _button(self, label, style, handler):
+        b = discord.ui.Button(label=label, style=style)
+
+        async def cb(interaction: discord.Interaction):
+            await handler(interaction, b)
+        b.callback = cb
+        return b
+
+    def _build(self, state, log, pings, kuma):
+        small = discord.SeparatorSpacing.small
+        if pings:
+            self.add_item(discord.ui.TextDisplay(pings))
+        box = discord.ui.Container()
+        if kuma:
+            from urls import KUMA_TELEPORT_WARN
+            box.add_item(discord.ui.TextDisplay('*"If you could take a vacation, where would you go?"*'))
+            box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(KUMA_TELEPORT_WARN)))
+        elif state:
+            fa, fb = state["fighters"]["a"], state["fighters"]["b"]
+            turn   = state.get("turn", 0)
+            box.add_item(discord.ui.TextDisplay(
+                f"## ⚔️ {fa['name']} vs {fb['name']}\n-# {f'Turn {turn}' if turn else 'Battle start'}"))
+            box.add_item(discord.ui.Separator(spacing=small))
+            for f in (fa, fb):
+                if f.get("avatar"):
+                    box.add_item(discord.ui.Section(discord.ui.TextDisplay(_fighter_line(f)),
+                                                    accessory=SizedThumbnail(f["avatar"])))
+                else:
+                    box.add_item(discord.ui.TextDisplay(_fighter_line(f)))
+            box.add_item(discord.ui.Separator(spacing=small))
+            box.add_item(discord.ui.TextDisplay(_log_text(log)))
+        box.add_item(discord.ui.Separator(spacing=small))
+        box.add_item(discord.ui.ActionRow(
+            self._button("Attack", discord.ButtonStyle.danger,    self.attack),
+            self._button("Block",  discord.ButtonStyle.secondary, self.block),
+            self._button("Dodge",  discord.ButtonStyle.secondary, self.dodge),
+            self._button("Escape", discord.ButtonStyle.secondary, self.escape),
+        ))
+        box.add_item(discord.ui.ActionRow(
+            self._button("Charge ⚡", discord.ButtonStyle.primary, self.charge),
+            self._button("Special",   discord.ButtonStyle.primary, self.special),
+        ))
+        self.add_item(box)
 
     def _side(self, uid: str):
         if uid == self.fighter_a_id: return "a"
@@ -520,7 +560,6 @@ class BattleView(discord.ui.View):
         if both_ready:
             await _resolve_and_update(interaction, self.battle_id)
 
-    @discord.ui.button(label="Attack", style=discord.ButtonStyle.danger, row=0)
     async def attack(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -542,7 +581,6 @@ class BattleView(discord.ui.View):
             "Choose your move:", view=view, ephemeral=True
         )
 
-    @discord.ui.button(label="Block", style=discord.ButtonStyle.secondary, row=0)
     async def block(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -553,7 +591,6 @@ class BattleView(discord.ui.View):
         )
         await self._submit_action(interaction, side, ["block", None])
 
-    @discord.ui.button(label="Dodge", style=discord.ButtonStyle.secondary, row=0)
     async def dodge(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -564,7 +601,6 @@ class BattleView(discord.ui.View):
         )
         await self._submit_action(interaction, side, ["dodge", None])
 
-    @discord.ui.button(label="Escape", style=discord.ButtonStyle.secondary, row=0)
     async def escape(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -575,7 +611,6 @@ class BattleView(discord.ui.View):
         )
         await self._submit_action(interaction, side, ["escape", None])
 
-    @discord.ui.button(label="Charge ⚡", style=discord.ButtonStyle.primary, row=1)
     async def charge(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -591,7 +626,6 @@ class BattleView(discord.ui.View):
         )
         await self._submit_action(interaction, side, ["charge", None])
 
-    @discord.ui.button(label="Special", style=discord.ButtonStyle.primary, row=1)
     async def special(self, interaction: discord.Interaction, button: discord.ui.Button):
         side = await self._guard(interaction)
         if not side:
@@ -671,17 +705,17 @@ class ChallengeView(discord.ui.View):
 
         db.create_battle(battle_id, channel_id, cid, tid, state)
 
-        embed = _battle_embed(state)
         view  = BattleView(fighter_a_id=cid, fighter_b_id=tid,
-                           battle_id=battle_id, channel_id=channel_id)
+                           battle_id=battle_id, channel_id=channel_id, state=state,
+                           pings=f"{self.challenger.mention} {self.target.mention}")
 
         try:
+            # the challenge message is a normal message, so the battle screen goes in a new one
             await interaction.response.edit_message(
-                content=f"{self.challenger.mention}  {self.target.mention}",
-                embed=embed,
-                view=view,
+                content=f"⚔️ {self.target.display_name} accepted {self.challenger.display_name}'s challenge!",
+                embed=None, view=None,
             )
-            msg = await interaction.original_response()
+            msg = await interaction.channel.send(view=view)
             db.set_battle_message(battle_id, str(msg.id))
         except Exception:
             db.delete_battle(battle_id)
@@ -853,24 +887,17 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
 
     db.create_battle(battle_id, channel_id, uid, f"npc:{npc_id}", state)
 
-    embed   = _battle_embed(state)
     view    = BattleView(fighter_a_id=uid, fighter_b_id=f"npc:{npc_id}",
-                         battle_id=battle_id, channel_id=channel_id)
+                         battle_id=battle_id, channel_id=channel_id, state=state, pings=f"<@{uid}>")
     try:
-        await interaction.response.send_message(
-            content=f"<@{uid}>",
-            embed=embed,
-            view=view,
-        )
+        await interaction.response.send_message(view=view)
         msg = await interaction.original_response()
         db.set_battle_message(battle_id, str(msg.id))
     except discord.NotFound:
         # interaction token expired (bot lagged past the 3s window) —
         # post the battle straight to the channel instead
         try:
-            msg = await interaction.channel.send(
-                content=f"<@{uid}>", embed=embed, view=view
-            )
+            msg = await interaction.channel.send(view=view)
             db.set_battle_message(battle_id, str(msg.id))
         except Exception:
             db.delete_battle(battle_id)
@@ -912,9 +939,9 @@ async def start_test_battle(interaction: discord.Interaction):
     db.create_battle(battle_id, channel_id, uid, f"npc:{TEST_NPC_ID}", state)
 
     view = BattleView(fighter_a_id=uid, fighter_b_id=f"npc:{TEST_NPC_ID}",
-                      battle_id=battle_id, channel_id=channel_id)
+                      battle_id=battle_id, channel_id=channel_id, state=state, pings=f"<@{uid}> 🧪 test battle")
     try:
-        await interaction.response.send_message(content=f"<@{uid}> 🧪 test battle", embed=_battle_embed(state), view=view)
+        await interaction.response.send_message(view=view)
         msg = await interaction.original_response()
         db.set_battle_message(battle_id, str(msg.id))
     except Exception:

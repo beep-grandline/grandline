@@ -2497,19 +2497,7 @@ MOCKUP_IMAGES = ["img/boat.png", "img/maptest.png", "img/rocks.png",
                  "img/ship_bg.png", "img/spyglass.png", "img/spyglass1.png"]
 
 
-THUMB_SMALL = 4   # Discord's preview thumbnail "size" value for a small thumbnail
-
-
-class SizedThumbnail(discord.ui.Thumbnail):
-    """Thumbnail that also sends Discord's preview `size` field (discord.py doesn't know it yet)."""
-    def __init__(self, media, size=THUMB_SMALL, **kwargs):
-        super().__init__(media, **kwargs)
-        self.size = size
-
-    def to_component_dict(self):
-        base = super().to_component_dict()
-        base["size"] = self.size
-        return base
+from battle_commands import SizedThumbnail   # small thumbnails (Discord preview "size" field)
 
 
 def _battle_mockup_view(pic_a, pic_b):
