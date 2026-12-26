@@ -2497,29 +2497,26 @@ MOCKUP_IMAGES = ["img/boat.png", "img/maptest.png", "img/rocks.png",
                  "img/ship_bg.png", "img/spyglass.png", "img/spyglass1.png"]
 
 
-VS_THUMB_SIZE = 256
-_battle_thumbs = {}   # battle id -> PNG bytes; made once per battle and reused every turn
+THUMB_SMALL = 4   # Discord's preview thumbnail "size" value for a small thumbnail
 
 
-def _vs_thumbnail(path_a, path_b, size=VS_THUMB_SIZE) -> bytes:
-    """Square picture: left half from the center of path_a (challenger), right half from
-    the center of path_b (target)."""
-    from PIL import Image, ImageOps
-    half = size // 2
-    out  = Image.new("RGB", (size, size))
-    for i, path in enumerate((path_a, path_b)):
-        img = Image.open(path).convert("RGB")
-        out.paste(ImageOps.fit(img, (half, size), Image.LANCZOS, centering=(0.5, 0.5)), (i * half, 0))
-    buf = io.BytesIO()
-    out.save(buf, "PNG")
-    return buf.getvalue()
+class SizedThumbnail(discord.ui.Thumbnail):
+    """Thumbnail that also sends Discord's preview `size` field (discord.py doesn't know it yet)."""
+    def __init__(self, media, size=THUMB_SMALL, **kwargs):
+        super().__init__(media, **kwargs)
+        self.size = size
+
+    def to_component_dict(self):
+        base = super().to_component_dict()
+        base["size"] = self.size
+        return base
 
 
-def _battle_mockup_view():
+def _battle_mockup_view(pic_a, pic_b):
     """Components V2 mockup of the battle screen — layout only, buttons do nothing.
-    The title has a split 'versus' thumbnail (attachment vs.png) in the top right."""
+    Each fighter has a small thumbnail beside them; pic_a/pic_b are attachment names."""
     from battle import hp_bar
-    fighters = [("Tester", 100, 100), ("Mr. 1", 170, 200)]
+    fighters = [("Tester", 100, 100, pic_a), ("Mr. 1", 170, 200, pic_b)]
     log = ("Tester threw a punch!\n"
            "→ Mr. 1 took **30** damage.\n"
            "Mr. 1 takes a defensive stance.")
@@ -2534,10 +2531,11 @@ def _battle_mockup_view():
 
     small = discord.SeparatorSpacing.small
     box = discord.ui.Container(
-        discord.ui.Section(discord.ui.TextDisplay("## ⚔️ Tester vs Mr. 1\n-# Turn 1"),
-                           accessory=discord.ui.Thumbnail("attachment://vs.png")),
+        discord.ui.TextDisplay("## ⚔️ Tester vs Mr. 1\n-# Turn 1"),
         discord.ui.Separator(spacing=small),
-        discord.ui.TextDisplay("\n".join(f"**{n}**\n`{hp_bar(hp, mx)}` {hp}/{mx} HP" for n, hp, mx in fighters)),
+        *[discord.ui.Section(discord.ui.TextDisplay(f"**{n}**\n`{hp_bar(hp, mx)}` {hp}/{mx} HP"),
+                             accessory=SizedThumbnail(f"attachment://{pic}"))
+          for n, hp, mx, pic in fighters],
         discord.ui.Separator(spacing=small),
         discord.ui.TextDisplay(log),
         discord.ui.Separator(spacing=small),
@@ -2558,14 +2556,11 @@ async def test_battleembed(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    # two random pictures from the bot's img/ folder, split into one square thumbnail.
-    # Stored under a battle id so a real battle would make it once and reuse it each turn.
-    battle_id = f"test:{interaction.id}"
-    if battle_id not in _battle_thumbs:
-        a, b = random.sample(MOCKUP_IMAGES, 2)
-        _battle_thumbs[battle_id] = await asyncio.get_running_loop().run_in_executor(None, _vs_thumbnail, a, b)
-    await interaction.response.send_message(
-        view=_battle_mockup_view(), file=discord.File(io.BytesIO(_battle_thumbs[battle_id]), filename="vs.png"))
+    # two random pictures from the bot's img/ folder, sent along as attachments
+    paths = random.sample(MOCKUP_IMAGES, 2)
+    names = [os.path.basename(p) for p in paths]
+    await interaction.response.send_message(view=_battle_mockup_view(*names),
+                                            files=[discord.File(p, filename=n) for p, n in zip(paths, names)])
 
 
 @test_group.command(name="crewinfo", description="Working space for the crew card layout")
