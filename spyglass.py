@@ -289,9 +289,12 @@ def _outline_flag(img, thickness):
 def _build_flag_image(jolly_roger_url):
     """Renders flag onto full-size sea background. Pipeline resizes to overlay later."""
     try:
-        r    = requests.get(jolly_roger_url, timeout=10)
-        r.raise_for_status()
-        flag = Image.open(BytesIO(r.content)).convert("RGBA")
+        if jolly_roger_url.startswith("file:"):      # uploaded flag stored on disk
+            flag = Image.open(jolly_roger_url[len("file:"):]).convert("RGBA")
+        else:
+            r    = requests.get(jolly_roger_url, timeout=10)
+            r.raise_for_status()
+            flag = Image.open(BytesIO(r.content)).convert("RGBA")
     except Exception as e:
         print(f"[spyglass] failed to load flag: {e}")
         return None

@@ -86,11 +86,16 @@ def _crew_card(crew_row, guild: discord.Guild):
     view  = discord.ui.LayoutView(timeout=None)
     files = []
     box   = discord.ui.Container(accent_colour=color)
+    flag_file = banners.local_flag_path(crew_row["jolly_roger_url"])
+    if flag_file:
+        files.append(discord.File(flag_file, filename="flag.png"))
+        flag = "attachment://flag.png"
+    else:
+        flag = crew_row["jolly_roger_url"] if _is_url(crew_row["jolly_roger_url"]) else None
     # title, description, members and total bounty in one block, so the flag sits beside all of it
     body = f"{text}\n\n{roster}\n\n**Total bounty:** ฿{total:,}"
-    if _is_url(crew_row["jolly_roger_url"]):
-        box.add_item(discord.ui.Section(discord.ui.TextDisplay(body),
-                                        accessory=discord.ui.Thumbnail(crew_row["jolly_roger_url"])))
+    if flag:
+        box.add_item(discord.ui.Section(discord.ui.TextDisplay(body), accessory=discord.ui.Thumbnail(flag)))
     else:
         box.add_item(discord.ui.TextDisplay(body))
     # ship line is the last line, with Edit beside it
@@ -117,14 +122,15 @@ class CrewCardModal(discord.ui.Modal):
                                                default=crew_row["description"] or "", max_length=300, required=False)
         self.ship_input = discord.ui.TextInput(label="Ship name", default=crew_row["ship_name"] or "",
                                                max_length=64, required=False)
-        self.flag_input = discord.ui.TextInput(label="Jolly Roger image link", default=crew_row["jolly_roger_url"] or "",
-                                               max_length=500, required=False)
+        self.flag_upload = discord.ui.FileUpload(required=False, max_values=1)
         self.banner_upload = discord.ui.FileUpload(required=False, max_values=1)
         self.banner_link   = discord.ui.TextInput(label="…or a banner image link", required=False, max_length=500,
                                                   placeholder="Leave both empty to keep the current banner")
         self.add_item(self.desc_input)
         self.add_item(self.ship_input)
-        self.add_item(self.flag_input)
+        self.add_item(discord.ui.Label(text="Jolly Roger: upload an image",
+                                       description="Leave empty to keep the current flag",
+                                       component=self.flag_upload))
         self.add_item(discord.ui.Label(text="Banner: upload an image", component=self.banner_upload))
         self.add_item(self.banner_link)
 
@@ -135,14 +141,22 @@ class CrewCardModal(discord.ui.Modal):
             return
         problems = []
 
-        # description, ship name and flag (empty clears them)
-        new_flag = str(self.flag_input.value).strip()
-        if (crew["jolly_roger_url"] or "") != new_flag:
-            invalidate_flag_cache(crew["jolly_roger_url"] or "")
-        db.db.execute("UPDATE crews SET description=?, ship_name=?, jolly_roger_url=? WHERE id=?",
+        # description and ship name (empty clears them)
+        db.db.execute("UPDATE crews SET description=?, ship_name=? WHERE id=?",
                       (str(self.desc_input.value).strip() or None, str(self.ship_input.value).strip() or None,
-                       new_flag or None, crew["id"]))
+                       crew["id"]))
         db.db.commit()
+
+        # jolly roger: an uploaded image replaces the flag; empty keeps the current one
+        flag_up = self.flag_upload.values[0] if self.flag_upload.values else None
+        if flag_up:
+            try:
+                invalidate_flag_cache(crew["jolly_roger_url"] or "")   # drop the old spyglass render
+                db.db.execute("UPDATE crews SET jolly_roger_url=? WHERE id=?",
+                              (banners.save_flag(crew["id"], await flag_up.read()), crew["id"]))
+                db.db.commit()
+            except Exception as e:
+                problems.append(f"Couldn't read that Jolly Roger image ({type(e).__name__}), so the old flag was kept.")
 
         # banner: upload wins over link; both empty keeps the current one
         upload = self.banner_upload.values[0] if self.banner_upload.values else None

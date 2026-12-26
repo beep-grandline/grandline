@@ -11,6 +11,9 @@ import aiohttp
 from PIL import Image
 
 BANNER_DIR    = "data/banners"
+FLAG_DIR      = "data/flags"
+FLAG_MAX      = 512           # longest side of a stored jolly roger
+FLAG_PREFIX   = "file:"       # jolly_roger_url value for an uploaded flag: "file:data/flags/<id>.png"
 BANNER_SIZE   = (1200, 240)   # 5:1. Discord stretches banners to the box width (and 2x on
                               # high-res screens), so a small file looks blurry; ~60–120 KB
 BANNER_RATIO  = BANNER_SIZE[0] / BANNER_SIZE[1]
@@ -64,3 +67,24 @@ async def download_image(url):
         return None, (f"That link is a web page ({kind or 'unknown type'}), not an image. "
                       "Right-click the image and copy its image address instead.")
     return data, None
+
+
+def save_flag(crew_id, data: bytes) -> str:
+    """Stores an uploaded jolly roger as a PNG (keeps transparency), shrunk to at most
+    FLAG_MAX on its longest side. Returns the value to save as the crew's jolly_roger_url."""
+    img = Image.open(io.BytesIO(data))
+    img.seek(0)
+    img = img.convert("RGBA")
+    img.thumbnail((FLAG_MAX, FLAG_MAX), Image.LANCZOS)
+    os.makedirs(FLAG_DIR, exist_ok=True)
+    path = os.path.join(FLAG_DIR, f"{crew_id}.png")
+    img.save(path, "PNG", optimize=True)
+    return FLAG_PREFIX + path
+
+
+def local_flag_path(jolly_roger_url):
+    """File path of an uploaded flag, or None if the crew's flag is a web link / unset / missing."""
+    if jolly_roger_url and jolly_roger_url.startswith(FLAG_PREFIX):
+        path = jolly_roger_url[len(FLAG_PREFIX):]
+        return path if os.path.exists(path) else None
+    return None

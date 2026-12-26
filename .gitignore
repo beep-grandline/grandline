@@ -4,3 +4,4 @@ __pycache__/
 .env
 data/banners/
 data/test_crewinfo.json
+data/flags/
