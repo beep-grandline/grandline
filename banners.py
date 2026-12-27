@@ -82,6 +82,13 @@ def save_flag(crew_id, data: bytes) -> str:
     return FLAG_PREFIX + path
 
 
+def delete_crew_images(crew_id, jolly_roger_url=None):
+    """Remove a crew's stored banner and uploaded flag (on disband)."""
+    for path in (banner_path(crew_id), local_flag_path(jolly_roger_url)):
+        if path:
+            os.remove(path)
+
+
 def local_flag_path(jolly_roger_url):
     """File path of an uploaded flag, or None if the crew's flag is a web link / unset / missing."""
     if jolly_roger_url and jolly_roger_url.startswith(FLAG_PREFIX):

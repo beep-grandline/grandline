@@ -58,7 +58,8 @@ from bounty_commands import bounty_group
 bot.tree.add_command(bounty_group)
 from travel_commands import map_cmd, setup_travel_task
 bot.tree.add_command(map_cmd)
-from spyglass import spyglass_cmd, load_islands, prerender_all_flags
+from spyglass import spyglass_cmd, load_islands, prerender_all_flags, invalidate_flag_cache
+import banners
 bot.tree.add_command(spyglass_cmd)
 from cook_commands import cook_group, cookbook_cmd
 bot.tree.add_command(cook_group)
@@ -1187,6 +1188,8 @@ async def gm_disband(interaction: discord.Interaction, name: str):
     if captain_role and captain and captain_role in captain.roles:
         await captain.remove_roles(captain_role)
     db.delete_crew(crew["id"])
+    banners.delete_crew_images(crew["id"], crew["jolly_roger_url"])
+    invalidate_flag_cache(crew["jolly_roger_url"])
     await interaction.followup.send(f"Crew **{crew['name']}** has been disbanded.")
 
 # ── /gm repair — restore a crew's ship HP ─────────────────────────────────────
