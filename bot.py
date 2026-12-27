@@ -46,6 +46,8 @@ from slots_commands import slots_cmd
 bot.tree.add_command(slots_cmd)
 from fish_commands import fish_cmd
 bot.tree.add_command(fish_cmd)
+from trade_commands import sell_cmd
+bot.tree.add_command(sell_cmd)
 import blackjack_commands
 bot.tree.add_command(blackjack_commands.blackjack_cmd)
 from inventory_commands import inventory_cmd, eat_cmd
@@ -375,6 +377,7 @@ HELP_PAGES = {
             ("/use",              "Use a consumable item (heals HP)."),
             ("/purse",            "Check your current berry balance."),
             ("/zelle @player",    "Transfer berry to another player."),
+            ("/sell @player item price", "Offer an item to another player; they Accept or Decline."),
             ("/join <crew>",      "Request to join a crew."),
             ("/leave",            "Leave your current crew."),
         ]
