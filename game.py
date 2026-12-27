@@ -209,6 +209,34 @@ def _hex_dist(q1, r1, q2, r2):
     return max(abs(q1 - q2), abs(r1 - r2), abs((q1 + r1) - (q2 + r2)))
 
 
+def land_ahead(crew_id):
+    """
+    The tile straight toward the log pose island, ignoring passability.
+    Returns the island name if that tile is land, else None. Auto-sail
+    stops when this hits land (the destination or anything in the way).
+    """
+    crew = db.get_crew(crew_id)
+    if not crew:
+        return None
+    log_pose = crew["log_pose"] if crew["log_pose"] else DEFAULT_LOG_POSE
+    try:
+        from map_render import _cache, _load_map
+        _load_map()
+        target = next((o for n, o in _cache.get("origins", {}).items() if n.lower() == log_pose.lower()), None)
+        names  = _cache.get("island_names", {})
+    except Exception:
+        return None
+    if not target:
+        return None
+    cq, cr = crew["q"] or 0, crew["r"] or 0
+    best = min(HEX_DIRECTIONS.values(),
+               key=lambda d: _hex_dist(cq + d[0], cr + d[1], target[0], target[1]))
+    nq, nr = cq + best[0], cr + best[1]
+    if (nq, nr) in names:
+        return names[(nq, nr)]
+    return None
+
+
 def step_toward_log_pose(crew_id):
     """
     Move the ship one step toward the crew's log pose island.

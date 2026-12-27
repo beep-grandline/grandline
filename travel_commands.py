@@ -110,6 +110,8 @@ class DialogueView(discord.ui.View):
 MAP_VIEW_RADIUS    = 5.5
 MAP_COLLECT_RADIUS = 10
 
+AUTO_STEP_SECONDS  = 5   # auto-sail spends one roll this often
+
 
 def _roll_bar(current, max_rolls=game.ROLL_MAX, width=12):
     filled = round((current / max_rolls) * width)
@@ -278,6 +280,7 @@ class MapView(discord.ui.LayoutView):
         self.show_topography = show_topography
         self.show_roll       = show_roll
         self.heading         = "f"   # updated on each successful ship move
+        self.auto_task       = None  # running auto-sail loop, if any
         self._nav_buttons    = {}    # direction -> Button, for label refresh
 
         self.gallery = discord.ui.MediaGallery(discord.MediaGalleryItem(media="attachment://map.png"))
@@ -304,6 +307,7 @@ class MapView(discord.ui.LayoutView):
         else:
             auto = discord.ui.Button(label="Auto", style=discord.ButtonStyle.secondary)
             auto.callback = self._auto
+            self.auto_button = auto
 
         container.add_item(discord.ui.ActionRow(
             self._nav_button("↖️", "bl"), self._nav_button("↗️", "fl"), self._compass_button()))
@@ -383,6 +387,11 @@ class MapView(discord.ui.LayoutView):
         on_ship = bool(player) and player["following_id"] == "ship"
         self.board_button.emoji    = "🚶" if on_ship else "⛵"
         self.board_button.disabled = not actions
+        auto = getattr(self, "auto_button", None)
+        if auto:
+            sailing = bool(self.auto_task) and not self.auto_task.done()
+            auto.label = "Stop" if sailing else "Auto"
+            auto.style = discord.ButtonStyle.danger if sailing else discord.ButtonStyle.secondary
 
     async def _board_pressed(self, interaction: discord.Interaction):
         player  = db.get_player(self.uid)
@@ -413,7 +422,15 @@ class MapView(discord.ui.LayoutView):
         await interaction.followup.send("You rejoined the captain.", ephemeral=True)
 
     async def _auto(self, interaction: discord.Interaction):
-        """One step toward the log pose (captain only) — the old /travel auto."""
+        """Auto-sail toward the log pose (captain only): one roll every
+        AUTO_STEP_SECONDS until rolls run out or land is straight ahead.
+        Pressing it again while sailing stops it."""
+        if self.auto_task and not self.auto_task.done():
+            self.auto_task.cancel()
+            self.auto_task = None
+            self._refresh_buttons()
+            await interaction.response.edit_message(view=self)
+            return
         uid    = self.uid
         player = db.get_player(uid)
         if not player or not player["crew_id"]:
@@ -423,30 +440,61 @@ class MapView(discord.ui.LayoutView):
         if not crew or str(crew["captain_id"]) != uid:
             await interaction.response.send_message("Only the captain can navigate.", ephemeral=True)
             return
-        new_q, new_r, ok, reason = game.step_toward_log_pose(player["crew_id"])
-        if not ok:
-            await interaction.response.send_message(MOVE_FAILURE.get(reason, reason), ephemeral=True)
-            return
-        new_q, new_r, swept = game.check_ship_whirlpool(player["crew_id"], new_q, new_r)
-        if reason in game.HEX_DIRECTIONS:
-            self.heading = reason
-        if player["following_id"] == "ship":
-            crew  = db.get_crew(player["crew_id"])
-            rolls = crew["roll"] or 0
-            self.set_status(f"⛵ `{_roll_bar(rolls)}` {rolls}/{game.ROLL_MAX} rolls")
+        self.auto_task = asyncio.create_task(self._auto_loop(interaction, player["crew_id"]))
         self._refresh_buttons()
-        await self._rerender(interaction)
-        if swept:
-            await interaction.followup.send(
-                f"🌀 A whirlpool swallows the ship and spits it out at `q={new_q}, r={new_r}`!", ephemeral=True)
-        alert = _tile_alert(new_q, new_r, uid)
-        if alert:
-            await interaction.followup.send(alert, ephemeral=True)
+        await interaction.response.edit_message(view=self)
+
+    async def _auto_loop(self, interaction: discord.Interaction, crew_id):
+        stop = None
+        try:
+            while True:
+                land = game.land_ahead(crew_id)
+                if land:
+                    stop = f"⚓ Land ahead: **{land}**. The ship stops."
+                    break
+                new_q, new_r, ok, reason = game.step_toward_log_pose(crew_id)
+                if not ok:
+                    stop = MOVE_FAILURE.get(reason, reason)
+                    break
+                new_q, new_r, swept = game.check_ship_whirlpool(crew_id, new_q, new_r)
+                if reason in game.HEX_DIRECTIONS:
+                    self.heading = reason
+                rolls = db.get_crew(crew_id)["roll"] or 0
+                self.set_status(f"⛵ `{_roll_bar(rolls)}` {rolls}/{game.ROLL_MAX} rolls")
+                await interaction.edit_original_response(attachments=[await self._render_file()], view=self)
+                if swept:
+                    stop = f"🌀 A whirlpool swallows the ship and spits it out at `q={new_q}, r={new_r}`!"
+                    break
+                alert = _tile_alert(new_q, new_r, self.uid)
+                if alert:
+                    await interaction.followup.send(alert, ephemeral=True)
+                await asyncio.sleep(AUTO_STEP_SECONDS)
+        except asyncio.CancelledError:
+            return
+        except discord.HTTPException:
+            return   # message gone or token expired
+        self.auto_task = None
+        self._refresh_buttons()
+        try:
+            await interaction.edit_original_response(view=self)
+            if stop:
+                await interaction.followup.send(stop, ephemeral=True)
+        except discord.HTTPException:
+            pass
+
+    def _stop_auto(self):
+        if self.auto_task and not self.auto_task.done():
+            self.auto_task.cancel()
+        self.auto_task = None
+
+    async def on_timeout(self):
+        self._stop_auto()
 
     async def _board(self, interaction: discord.Interaction, player, direction: str, action: str):
         """Execute a disembark/reboard shortcut in place of normal
         movement — free (no roll cost), matching the old dedicated
         commands this replaces."""
+        self._stop_auto()
         uid  = self.uid
         crew = db.get_crew(player["crew_id"]) if player["crew_id"] else None
         if not crew:
@@ -491,6 +539,9 @@ class MapView(discord.ui.LayoutView):
         """Re-render the map image at the player's new position and edit
         it into the same component in place — this is the only thing that
         ever edits onto the component; every alert below goes ephemeral."""
+        await interaction.response.edit_message(attachments=[await self._render_file()], view=self)
+
+    async def _render_file(self):
         loop = asyncio.get_event_loop()
         buf  = await loop.run_in_executor(
             None, lambda: map_render.render_map(
@@ -499,10 +550,10 @@ class MapView(discord.ui.LayoutView):
                 heading=self.heading,
             )
         )
-        file = discord.File(buf, filename="map.png")
-        await interaction.response.edit_message(attachments=[file], view=self)
+        return discord.File(buf, filename="map.png")
 
     async def _move(self, interaction: discord.Interaction, direction: str):
+        self._stop_auto()   # steering by hand takes over from auto-sail
         uid    = self.uid
         player = db.get_player(uid)
         if not player:
