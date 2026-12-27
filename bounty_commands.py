@@ -25,24 +25,29 @@ async def _allowed(interaction, names):
 
 
 class PagedView(discord.ui.LayoutView):
-    """A box with a heading, numbered or plain lines, and ◀ ▶ buttons. Only the person who ran it can turn pages."""
-    def __init__(self, owner_id, heading, lines, numbered=False):
+    """A box with a heading, numbered or plain lines, and ◀ ▶ buttons. Only the person who ran it can turn pages.
+    page_bodies: ready-made text for each page, instead of splitting `lines` PER_PAGE at a time."""
+    def __init__(self, owner_id, heading, lines, numbered=False, page_bodies=None):
         super().__init__(timeout=600)
         self.owner_id = owner_id
         self.heading  = heading
         self.lines    = lines
         self.numbered = numbered
-        self.pages    = max(1, -(-len(lines) // PER_PAGE))
+        self.bodies   = page_bodies
+        self.pages    = len(page_bodies) if page_bodies else max(1, -(-len(lines) // PER_PAGE))
         self.page     = 0
         self._build()
 
     def _build(self):
         self.clear_items()
-        start = self.page * PER_PAGE
-        chunk = self.lines[start:start + PER_PAGE]
-        if self.numbered:
-            chunk = [f"{start + i + 1}. {line}" for i, line in enumerate(chunk)]
-        body = "\n".join(chunk) or "Nothing here yet."
+        if self.bodies:
+            body = self.bodies[self.page]
+        else:
+            start = self.page * PER_PAGE
+            chunk = self.lines[start:start + PER_PAGE]
+            if self.numbered:
+                chunk = [f"{start + i + 1}. {line}" for i, line in enumerate(chunk)]
+            body = "\n".join(chunk) or "Nothing here yet."
         prev = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, disabled=self.page == 0)
         nxt  = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, disabled=self.page >= self.pages - 1)
         prev.callback = lambda i: self._turn(i, -1)
@@ -115,9 +120,13 @@ async def bounty_log(interaction: discord.Interaction):
 async def bounty_list(interaction: discord.Interaction):
     if not await _allowed(interaction, BOUNTY_ROLES):
         return
+    def _is_marine(pid):
+        member = interaction.guild.get_member(int(pid)) if str(pid).isdigit() else None
+        return bool(member) and any(r.name == "Marine" for r in member.roles)
+    # marines don't have bounties; they're in /marine list instead
     lines = [
         f"<@{r['id']}> ({r['crew_name'] or 'no crew'}) - ฿{r['bounty'] or 0:,}"
-        for r in db.get_bounty_list()
+        for r in db.get_bounty_list() if not _is_marine(r["id"])
     ]
     await interaction.response.send_message(
         view=PagedView(interaction.user.id, "Bounty list", lines, numbered=True), allowed_mentions=NO_PINGS,

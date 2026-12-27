@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  marine_commands.py  ·  /marine arrest, release, prisoners
+#  marine_commands.py  ·  /marine sail, arrest, release, prisoners, list
 #  Add to bot.py:
 #      from marine_commands import marine_group
 #      bot.tree.add_command(marine_group)
@@ -255,3 +255,49 @@ async def marine_prisoners(interaction: discord.Interaction):
 
     embed.set_footer(text=f"Your position: q={oq}, r={orr}")
     await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+# ── /marine list ──────────────────────────────────────────────────────────────
+
+MARINES_PER_PAGE = 15
+
+
+def _marine_pages(guild) -> list:
+    """Page texts for /marine list: marines grouped under their rank, highest first, with
+    "(continued)" when a rank runs onto the next page; unranked marines go last."""
+    from profile_commands import MARINE_RANKS
+    groups = {rank: [] for rank in MARINE_RANKS}
+    unranked = []
+    for m in guild.members:
+        names = {r.name for r in m.roles}
+        if "Marine" not in names and not names & set(MARINE_RANKS):
+            continue
+        rank = next((r for r in MARINE_RANKS if r in names), None)
+        (groups[rank] if rank else unranked).append(f"- {m.mention}")
+    sections = [(f"{rank}s" if len(people) > 1 else rank, people) for rank, people in groups.items() if people]
+    if unranked:
+        sections.append(("Unranked", [f"{line} (Unranked)" for line in unranked]))
+
+    pages, page, count = [], [], 0
+    for header, people in sections:
+        first = True
+        for line in people:
+            if count == MARINES_PER_PAGE:
+                pages.append("\n".join(page))
+                page, count = [], 0
+            if first or not page:
+                page.append(f"**{header}**" if first else f"**{header} (continued)**")
+                first = False
+            page.append(line)
+            count += 1
+    if page:
+        pages.append("\n".join(page))
+    return pages or ["No marines yet."]
+
+
+@marine_group.command(name="list", description="Every marine, grouped by rank")
+async def marine_list(interaction: discord.Interaction):
+    from bounty_commands import PagedView, NO_PINGS
+    await interaction.response.send_message(
+        view=PagedView(interaction.user.id, "Marine list", [], page_bodies=_marine_pages(interaction.guild)),
+        allowed_mentions=NO_PINGS, ephemeral=True)
