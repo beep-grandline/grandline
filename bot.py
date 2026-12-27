@@ -44,6 +44,8 @@ bot.tree.add_command(imu_group)
 import app_emojis
 from slots_commands import slots_cmd
 bot.tree.add_command(slots_cmd)
+from fish_commands import fish_cmd
+bot.tree.add_command(fish_cmd)
 import blackjack_commands
 bot.tree.add_command(blackjack_commands.blackjack_cmd)
 from inventory_commands import inventory_cmd, eat_cmd
@@ -2061,7 +2063,8 @@ SPECIAL_DIALS = ["reject dial"]
 
 
 def _all_items():
-    """Every row of data/items.csv as {name: (category, category2, price or None, keywords)}."""
+    """Every item from data/items.csv and data/fish.csv as {name: (category, category2, price or None, keywords)}.
+    Fish get category "fish"."""
     out = {}
     with open("data/items.csv", newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -2071,6 +2074,9 @@ def _all_items():
             kw = [row["effect"]] if row.get("effect") else []
             out[row["name"]] = (row.get("category") or "", row.get("category2") or "",
                                 int(price) if price.isdigit() else None, kw)
+    from fish_commands import load_fish
+    for fish in load_fish():
+        out.setdefault(fish["name"], ("fish", "", fish["price"], []))
     return out
 
 

@@ -1,0 +1,31 @@
+name,size,water,rarity,price
+anchovy,tiny,salt,common,40
+sardine,tiny,salt,common,50
+bluegill,small,fresh,common,80
+herring,small,salt,common,120
+perch,small,fresh,common,120
+mackerel,small,salt,common,150
+tilapia,small,fresh,common,150
+carp,medium,fresh,common,200
+catfish,medium,fresh,common,350
+bass,medium,fresh,uncommon,400
+flounder,medium,salt,uncommon,400
+trout,medium,fresh,uncommon,450
+sea bream,medium,salt,uncommon,500
+squid,medium,salt,uncommon,350
+pike,large,fresh,uncommon,600
+eel,medium,fresh/salt,uncommon,700
+cod,large,salt,uncommon,700
+red snapper,medium,salt,uncommon,800
+salmon,large,fresh/salt,uncommon,900
+octopus,medium,salt,rare,1500
+pufferfish,small,salt,rare,2000
+lobster,medium,salt,rare,2500
+grouper,large,salt,rare,3000
+yellowtail,large,salt,rare,3500
+halibut,very large,salt,rare,4000
+sturgeon,very large,fresh/salt,epic,10000
+swordfish,very large,salt,epic,15000
+bluefin tuna,huge,salt,epic,20000
+marlin,huge,salt,legendary,30000
+elephant tuna,huge,salt,legendary,30000
