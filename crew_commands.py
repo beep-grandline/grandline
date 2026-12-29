@@ -241,14 +241,17 @@ crew_group = discord.app_commands.Group(
 @crew_group.command(name="list", description="List all crews and their bounties")
 async def crew_list(interaction: discord.Interaction):
     crews = [c for c in db.get_all_crews() if not c["id"].startswith("battleship:")]
-    crews.sort(key=lambda c: c["bounty"] or 0, reverse=True)
-    lines = [f"**{c['name']}** · ฿{c['bounty'] or 0:,}" for c in crews]
-    embed = discord.Embed(
-        title="Crews",
-        description="\n".join(lines)[:4096] or "*No crews yet.*",
-        color=0x1a3f6b,
-    )
-    await interaction.response.send_message(embed=embed)
+    # total bounty = members' current bounties added up (same as the crew card)
+    totals = {c["id"]: sum(m["bounty"] or 0 for m in db.get_crew_members(c["id"])) for c in crews}
+    crews.sort(key=lambda c: totals[c["id"]], reverse=True)
+    lines = [f"**{c['name']}** · ฿{totals[c['id']]:,}" for c in crews]
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(discord.ui.Container(
+        discord.ui.TextDisplay("## Crews"),
+        discord.ui.Separator(spacing=discord.SeparatorSpacing.small),
+        discord.ui.TextDisplay("\n".join(lines)[:4000] or "*No crews yet.*"),
+    ))
+    await interaction.response.send_message(view=view)
 
 
 @crew_group.command(name="details", description="View a crew's details")
