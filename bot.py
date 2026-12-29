@@ -2142,6 +2142,55 @@ async def admin_milkstand(interaction: discord.Interaction):
     await interaction.response.send_message(view=_milk_view(), ephemeral=True)
 
 
+BACKUP_CHANNEL_ID = 1519738308756901928
+BACKUP_EXTRA      = ["data/banners", "data/flags", "data/test_crewinfo.json"]
+
+
+def _make_backup():
+    """Zip a safe copy of the database (SQLite's backup API, fine while the
+    bot is running) plus the stored crew images. Returns the zip bytes."""
+    import sqlite3, tempfile, zipfile
+    with tempfile.TemporaryDirectory() as tmp:
+        copy_path = os.path.join(tmp, "grandline.db")
+        copy = sqlite3.connect(copy_path)
+        db.db.backup(copy)
+        copy.close()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(copy_path, "grandline.db")
+            for path in BACKUP_EXTRA:
+                if os.path.isfile(path):
+                    z.write(path, path)
+                elif os.path.isdir(path):
+                    for name in sorted(os.listdir(path)):
+                        z.write(os.path.join(path, name), os.path.join(path, name))
+    return buf.getvalue()
+
+
+@admin_group.command(name="backup", description="Post a backup of the game database and crew images to the backup channel")
+async def admin_backup(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    channel = bot.get_channel(BACKUP_CHANNEL_ID)
+    if channel is None:
+        await interaction.followup.send("I can't see the backup channel.", ephemeral=True)
+        return
+    data  = await asyncio.get_event_loop().run_in_executor(None, _make_backup)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d_%H%M")
+    name  = f"grandline_backup_{stamp}.zip"
+    try:
+        msg = await channel.send(
+            f"🗄️ Backup by {interaction.user.mention} · {len(data) / 1024:,.0f} KB",
+            file=discord.File(io.BytesIO(data), filename=name),
+            allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException as e:
+        await interaction.followup.send(f"Couldn't post the backup ({len(data) / 1024:,.0f} KB): {e}", ephemeral=True)
+        return
+    await interaction.followup.send(f"Backup posted: {msg.jump_url}", ephemeral=True)
+
+
 @admin_group.command(name="fixcaptain", description="Give the Captain role to every crew captain and remove it from everyone else")
 async def admin_fixcaptain(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2350,6 +2399,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin recalcmoves",  "Update all player moves to the current format and weapon rules."),
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
+        ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin patch",        "Restore a player's crew, Captain and Pirate roles from the database."),
         ("/admin settings",     "Turn game settings on and off."),
