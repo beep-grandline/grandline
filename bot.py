@@ -602,12 +602,20 @@ async def stats_cmd(interaction: discord.Interaction):
 
 # ── Crew join / leave ─────────────────────────────────────────────────────────
 
-class JoinRequestView(discord.ui.View):
-    def __init__(self, applicant: discord.Member, crew_id: str, crew_name: str):
+class JoinRequestView(discord.ui.LayoutView):
+    def __init__(self, captain: discord.Member, applicant: discord.Member, crew_id: str, crew_name: str):
         super().__init__(timeout=300)
         self.applicant = applicant
         self.crew_id   = crew_id
         self.crew_name = crew_name
+        accept  = discord.ui.Button(label="Accept", style=discord.ButtonStyle.success)
+        decline = discord.ui.Button(label="Decline", style=discord.ButtonStyle.danger)
+        accept.callback  = lambda i: self._resolve(i, accepted=True)
+        decline.callback = lambda i: self._resolve(i, accepted=False)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(f"{captain.mention}\n{applicant.mention} wants to join {crew_name}"),
+            discord.ui.ActionRow(accept, decline),
+        ))
 
     async def _resolve(self, interaction: discord.Interaction, accepted: bool):
         crew = db.get_crew(self.crew_id)
@@ -617,30 +625,17 @@ class JoinRequestView(discord.ui.View):
             )
             return
         self.stop()
-        for child in self.children:
-            child.disabled = True
         if accepted:
             db.set_player_crew(str(self.applicant.id), self.crew_id)
             role = interaction.guild.get_role(int(self.crew_id))
             if role:
                 await self.applicant.add_roles(role)
-            await interaction.response.edit_message(
-                content=f"✓ {self.applicant.mention} has joined **{self.crew_name}**!",
-                view=self, embed=None,
-            )
+            text = f"✓ {self.applicant.mention} has joined **{self.crew_name}**!"
         else:
-            await interaction.response.edit_message(
-                content=f"✗ {self.applicant.mention}'s request to join **{self.crew_name}** was denied.",
-                view=self, embed=None,
-            )
-
-    @discord.ui.button(label="Accept", style=discord.ButtonStyle.success, custom_id="join_accept")
-    async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._resolve(interaction, accepted=True)
-
-    @discord.ui.button(label="Deny", style=discord.ButtonStyle.danger, custom_id="join_deny")
-    async def deny(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._resolve(interaction, accepted=False)
+            text = f"✗ {self.applicant.mention}'s request to join **{self.crew_name}** was denied."
+        done = discord.ui.LayoutView(timeout=None)
+        done.add_item(discord.ui.Container(discord.ui.TextDisplay(text)))
+        await interaction.response.edit_message(view=done, allowed_mentions=discord.AllowedMentions.none())
 
 
 @bot.tree.command(name="join", description="Request to join a crew", guild=MY_GUILD)
@@ -682,17 +677,8 @@ async def join_cmd(interaction: discord.Interaction, crew:str):
         await interaction.followup.send("Could not find the captain in this server.")
         return
 
-    view  = JoinRequestView(applicant=interaction.user, crew_id=crew_id, crew_name=crew_name)
-    embed = discord.Embed(
-        title="Crew Join Request",
-        description=f"{interaction.user.mention} wants to join **{crew_name}**.",
-        color=0x1a3f6b,
-    )
-    embed.set_thumbnail(url=interaction.user.display_avatar.url)
-    await interaction.followup.send(
-        content=f"{captain.mention} — new join request!",
-        embed=embed, view=view,
-    )
+    view = JoinRequestView(captain=captain, applicant=interaction.user, crew_id=crew_id, crew_name=crew_name)
+    await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions(users=[captain]))
 
 
 async def leave_confirm_autocomplete(interaction: discord.Interaction, current: str):
