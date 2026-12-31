@@ -11,11 +11,10 @@ from fruits import get_fruit_by_id
 
 # ── Style: Rokushiki ──────────────────────────────────────────────────────────
 
+# (name, type code, "power/accuracy/speed", keywords)
 ROKUSHIKI_MOVES = [
-    # Tempest Kick
-    ("Tempest Kick", "1", "SLASH HEAVY PRECISE"),
-    # Finger Pistol
-    ("Finger Pistol", "2", "MEDIUM PRECISE HOMING"),
+    ("Tempest Kick",  "1", "4/4/2", ""),
+    ("Finger Pistol", "2", "3/5/2", ""),
 ]
 
 ROKUSHIKI_DODGES = ["Paper Art", "Moonwalk", "Shave"]
@@ -83,21 +82,30 @@ def get_npcs_at(q: int, r: int) -> list:
 
 
 # ── Move builder ──────────────────────────────────────────────────────────────
-# Reproduces the keyword build logic without importing kit_commands
-# to avoid circular dependencies.
+# NPC moves are written like player moves: statsN = "power/accuracy/speed"
+# (1-6 each, 10 total), tagsN = move keywords (see kit_commands.KEYWORDS).
 
 # safe — kit_commands doesn't import npcs
-from kit_commands import legacy_to_pool, build_pool_move, to_battle_dict
+from kit_commands import build_pool_move, to_battle_dict
+
+DEFAULT_NPC_STATS = (4, 3, 3)
 
 
-def _build_npc_move(name: str, type_code: str, tags_str: str) -> dict:
-    """Parse one NPC move row (type code + old-style tags) into a pool move."""
+def _build_npc_move(npc_id: str, name: str, type_code: str, stats_str: str, tags_str: str):
+    """Build one NPC move from its CSV columns. Returns None (and logs) if it's invalid."""
     attack_type = ATTACK_TYPE_MAP.get(str(type_code).strip(), "blunt")
-    tags        = [k.strip().upper() for k in tags_str.split() if k.strip()]
-
-    # Reuse the legacy converter to map the CSV's old keyword tags into pool scores.
-    p, a, s, kws, _ = legacy_to_pool({"attack_type": attack_type, "_keywords": tags})
+    try:
+        p, a, s = (int(x) for x in stats_str.split("/")) if stats_str.strip() else DEFAULT_NPC_STATS
+    except ValueError:
+        print(f"[npcs] {npc_id}: bad stats '{stats_str}' on {name}; expected power/accuracy/speed")
+        return None
+    kws = [k.strip().upper() for k in tags_str.split() if k.strip()]
+    if attack_type != "blunt":
+        kws.append(attack_type.upper())
     result = build_pool_move(name, p, a, s, kws)
+    if result["errors"]:
+        print(f"[npcs] {npc_id}: {name} skipped: {' '.join(result['errors'])}")
+        return None
     return to_battle_dict(result)
 
 
@@ -109,11 +117,12 @@ def build_npc_fighter(npc_row) -> dict:
         npc_row = dict(npc_row)
     moves = []
     for i in range(1, 5):
-        name     = (npc_row.get(f"move{i}") or "").strip()
-        type_code = (npc_row.get(f"type{i}") or "").strip()
-        tags      = (npc_row.get(f"tags{i}") or "").strip()
+        name = (npc_row.get(f"move{i}") or "").strip()
         if name:
-            moves.append(_build_npc_move(name, type_code, tags))
+            move = _build_npc_move(npc_row["id"], name, npc_row.get(f"type{i}") or "",
+                                   npc_row.get(f"stats{i}") or "", npc_row.get(f"tags{i}") or "")
+            if move:
+                moves.append(move)
 
     fruit_id = (npc_row.get("fruit_id") or "").strip()
     type1, type2 = "Normal", "none"
@@ -129,9 +138,9 @@ def build_npc_fighter(npc_row) -> dict:
     # inject Rokushiki techniques
     style = (npc_row.get("style") or "").strip().lower()
     if style == "rokushiki":
-        for r_name, r_type, r_tags in ROKUSHIKI_MOVES:
+        for r_name, r_type, r_stats, r_tags in ROKUSHIKI_MOVES:
             if not any(m["name"] == r_name for m in moves):
-                moves.append(_build_npc_move(r_name, r_type, r_tags))
+                moves.append(_build_npc_move(npc_row["id"], r_name, r_type, r_stats, r_tags))
         dodge_name = random.choice(ROKUSHIKI_DODGES)
 
     # inject special moves granted by fruit

@@ -131,12 +131,8 @@ def to_battle_dict(result):
 
 
 # ── Legacy conversion ─────────────────────────────────────────────────────────
-# Best-effort remap of pre-pool moves (old keyword/slot builds, or NPC CSV tags)
-# into the pool model. Used by /admin recalcmoves and the NPC move builder.
+# Best-effort remap of pre-pool moves into the pool model. Used by /admin recalcmoves.
 
-_OLD_POWER_ADJ = {"CRUSHER": 3, "HEAVY": 2, "MEDIUM": 1, "LIGHT": 0, "CHIP": -1, "SLUGGISH": -1}
-_OLD_ACC_ADJ   = {"PRECISE": 2, "SHARPEYE": 1, "INACCURATE": -2}
-_OLD_SPD_ADJ   = {"BURST": 2, "QUICK": 1, "SLOW": -1, "SLUGGISH": -2}
 
 
 def _distribute_pool(rp, ra, rs):
@@ -179,15 +175,9 @@ def legacy_to_pool(old_move):
         speed    = pool.get("speed", 4)
     else:
         disp = old_move.get("_display") or {}
-        kws  = [k.upper() for k in old_move.get("_keywords", [])]
-        if disp:
-            rp = disp.get("power", 3)                       # 1..10
-            ra = (disp.get("accuracy", 75) - 40) / 12.0     # ~45..100 → ~0.4..5
-            rs = disp.get("speed", 0) + 3                   # tier -2..2 → 1..5
-        else:
-            rp = 3 + sum(_OLD_POWER_ADJ.get(k, 0) for k in kws)
-            ra = 3 + sum(_OLD_ACC_ADJ.get(k, 0)   for k in kws)
-            rs = 3 + sum(_OLD_SPD_ADJ.get(k, 0)   for k in kws)
+        rp = disp.get("power", 3)                           # 1..10
+        ra = (disp.get("accuracy", 75) - 40) / 12.0         # ~45..100 → ~0.4..5
+        rs = disp.get("speed", 0) + 3                       # tier -2..2 → 1..5
         power, accuracy, speed = _distribute_pool(rp, ra, rs)
 
     new_kws = []
