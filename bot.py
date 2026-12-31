@@ -2708,6 +2708,7 @@ ALLEGIANCE_ROLES = ["Pirate", "Marine"]
 JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
 GAMES_PING_ROLE  = "game ping"    # server role for "Get pinged for server games"
 SPOILER_ROLE     = "spoilers"     # server role for the One Piece spoiler channel
+NEWS_ROLE        = ""             # server role for "Get pinged for One Piece news" (name not set yet)
 
 ALLEGIANCE_EMOJI = {"Pirate": "🏴‍☠️", "Marine": "⚓"}
 JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
@@ -2734,6 +2735,7 @@ class GameRolesView(discord.ui.LayoutView):
             discord.ui.ActionRow(job),
             discord.ui.TextDisplay("## Grab a devil fruit\nYou can reroll after an hour."),
             discord.ui.ActionRow(fruit),
+            accent_colour=0xFFFFFF,
         ))
 
 
@@ -2741,20 +2743,29 @@ class ServerRolesView(discord.ui.LayoutView):
     """Persistent: buttons that toggle optional server roles."""
     def __init__(self):
         super().__init__(timeout=None)
-        games = discord.ui.Button(label="Get pinged for server games", style=discord.ButtonStyle.secondary,
-                                  custom_id="srv_games")
+        games = discord.ui.Button(emoji="🎮", label="Get pinged for server games",
+                                  style=discord.ButtonStyle.secondary, custom_id="srv_games")
         games.callback = lambda i: _toggle_role(i, GAMES_PING_ROLE)
-        spoilers = discord.ui.Button(label="Access the One Piece spoiler channel",
+        news = discord.ui.Button(emoji="📰", label="Get pinged for One Piece news",
+                                 style=discord.ButtonStyle.secondary, custom_id="srv_news")
+        news.callback = lambda i: _toggle_role(i, NEWS_ROLE)
+        spoilers = discord.ui.Button(emoji="⚠️", label="Access the One Piece spoiler channel",
                                      style=discord.ButtonStyle.secondary, custom_id="srv_spoilers")
         spoilers.callback = lambda i: _toggle_role(i, SPOILER_ROLE)
         self.add_item(discord.ui.Container(
             discord.ui.TextDisplay("# Additional Server Roles"),
-            discord.ui.ActionRow(games, spoilers),
+            discord.ui.ActionRow(games),
+            discord.ui.ActionRow(news),
+            discord.ui.ActionRow(spoilers),
+            accent_colour=0x010101,   # black (Discord treats 0 as "no colour")
         ))
 
 
 async def _toggle_role(interaction: discord.Interaction, role_name: str):
     """Gives the role, or takes it away if they already have it."""
+    if not role_name:
+        await interaction.response.send_message("This role isn't set up yet.", ephemeral=True)
+        return
     role = discord.utils.get(interaction.guild.roles, name=role_name)
     if not role:
         await interaction.response.send_message(f"Role '{role_name}' doesn't exist on this server.", ephemeral=True)
