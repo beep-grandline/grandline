@@ -56,6 +56,17 @@ def init_db():
             npc_id TEXT PRIMARY KEY
         );
 
+        CREATE TABLE IF NOT EXISTS custom_npcs (
+            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id TEXT NOT NULL,
+            name     TEXT NOT NULL,
+            image    TEXT,
+            atk      INTEGER,
+            def      INTEGER,
+            spd      INTEGER,
+            hp       INTEGER
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT
@@ -953,6 +964,32 @@ def set_npc_disabled(npc_id, disabled):
         db.execute("INSERT OR IGNORE INTO disabled_npcs (npc_id) VALUES (?)", (npc_id,))
     else:
         db.execute("DELETE FROM disabled_npcs WHERE npc_id=?", (npc_id,))
+    db.commit()
+
+# ── Player-made NPCs (/npcs) ──────────────────────────────────────────────────
+
+def get_custom_npcs(owner_id):
+    return [dict(r) for r in db.execute(
+        "SELECT * FROM custom_npcs WHERE owner_id=? ORDER BY id", (str(owner_id),))]
+
+def get_custom_npc(npc_id):
+    r = db.execute("SELECT * FROM custom_npcs WHERE id=?", (npc_id,)).fetchone()
+    return dict(r) if r else None
+
+def add_custom_npc(owner_id, name, image, stats):
+    atk, df, spd, hp = stats or (None, None, None, None)
+    db.execute("INSERT INTO custom_npcs (owner_id, name, image, atk, def, spd, hp) VALUES (?,?,?,?,?,?,?)",
+               (str(owner_id), name, image, atk, df, spd, hp))
+    db.commit()
+
+def update_custom_npc(npc_id, name, image, stats):
+    atk, df, spd, hp = stats or (None, None, None, None)
+    db.execute("UPDATE custom_npcs SET name=?, image=?, atk=?, def=?, spd=?, hp=? WHERE id=?",
+               (name, image, atk, df, spd, hp, npc_id))
+    db.commit()
+
+def delete_custom_npc(npc_id):
+    db.execute("DELETE FROM custom_npcs WHERE id=?", (npc_id,))
     db.commit()
 
 def reset_all():

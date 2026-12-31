@@ -64,8 +64,10 @@ from spyglass import spyglass_cmd, load_islands, prerender_all_flags, invalidate
 import banners
 bot.tree.add_command(spyglass_cmd)
 from cook_commands import cook_group, cookbook_cmd
+from npc_hub_commands import npcs_cmd, npc_line
 bot.tree.add_command(cook_group)
 bot.tree.add_command(cookbook_cmd)
+bot.tree.add_command(npcs_cmd)
 from doctor_commands import doctor_group
 bot.tree.add_command(doctor_group)
 from marine_commands import marine_group
@@ -2367,12 +2369,32 @@ async def _island_autocomplete(interaction: discord.Interaction, current: str):
             for n in map_render.island_names() if current.lower() in n.lower()][:25]
 
 
-@admin_group.command(name="npcs", description="Turn the NPCs on an island on and off")
-@discord.app_commands.describe(island="Island to list NPCs for")
+@admin_group.command(name="npcs", description="Turn an island's NPCs on and off, or list a player's own NPCs")
+@discord.app_commands.describe(island="Island to list NPCs for", user="Player whose /npcs NPCs to list")
 @discord.app_commands.autocomplete(island=_island_autocomplete)
-async def admin_npcs(interaction: discord.Interaction, island: str):
+async def admin_npcs(interaction: discord.Interaction, island: str = None, user: discord.Member = None):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    if user:
+        made = db.get_custom_npcs(user.id)
+        box  = discord.ui.Container(discord.ui.TextDisplay(f"## {user.mention}'s NPCs"),
+                                    discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
+        for n in made:
+            if (n.get("image") or "").startswith(("http://", "https://")):
+                box.add_item(discord.ui.Section(discord.ui.TextDisplay(npc_line(n)),
+                                                accessory=discord.ui.Thumbnail(n["image"])))
+            else:
+                box.add_item(discord.ui.TextDisplay(npc_line(n)))
+        if not made:
+            box.add_item(discord.ui.TextDisplay("No NPCs."))
+        view = discord.ui.LayoutView()
+        view.add_item(box)
+        await interaction.response.send_message(view=view, ephemeral=True,
+                                                allowed_mentions=discord.AllowedMentions.none())
+        return
+    if not island:
+        await interaction.response.send_message("Pick an island or a user.", ephemeral=True)
         return
     entries = map_render.npcs_on_island(island)
     if entries is None:
@@ -2473,7 +2495,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
-        ("/admin npcs",         "Turn the NPCs on an island on and off."),
+        ("/admin npcs",         "Turn the NPCs on an island on and off, or list a player's own NPCs."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin patch",        "Restore a player's crew, Captain and Pirate roles from the database."),
         ("/admin settings",     "Turn game settings on and off."),
