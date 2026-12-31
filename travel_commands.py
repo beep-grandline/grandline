@@ -44,7 +44,7 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
 
     for npc in npcs:
         if player and should_npc_initiate(npc, player):
-            lines.append(f"⚔️ **{npc['name']}** is hostile! Use `/battle` to fight.")
+            lines.append(f"⚔️ **{npc['name']}** is hostile! Use `/engage` to fight.")
         else:
             lines.append(f"⚠️ **{npc['name']}** is here.")
 
