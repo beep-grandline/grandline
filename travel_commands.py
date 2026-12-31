@@ -43,7 +43,9 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
     players = game.get_players_at(q, r, exclude_uid=uid)
 
     for npc in npcs:
-        if player and should_npc_initiate(npc, player):
+        if int(npc.get("initiate") or 0) == 2:
+            lines.append(f"⚔️ **{npc['name']}** attacks!")
+        elif player and should_npc_initiate(npc, player):
             lines.append(f"⚔️ **{npc['name']}** is hostile! Use `/engage` to fight.")
         else:
             lines.append(f"⚠️ **{npc['name']}** is here.")
@@ -55,6 +57,42 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
         lines.append(f"⚠️ <@{p['id']}> is here.")
 
     return "\n".join(lines)
+
+
+# ── Ambushes (initiate 2 NPCs) ────────────────────────────────────────────────
+# Stepping onto a tile with an initiate-2 NPC starts the fight straight away, and the
+# player can't move until it ends. Only moving onto the tile triggers it, so staying
+# put after an escape doesn't start another one.
+
+def _ambush_lock(uid):
+    """Name of the aggressive NPC this player is fighting, or None."""
+    from npcs import get_npc_by_id
+    row = db.get_battle_by_player(uid)
+    if not row:
+        return None
+    other = row["fighter_b_id"] if row["fighter_a_id"] == uid else row["fighter_a_id"]
+    if str(other).startswith("npc:"):
+        npc = get_npc_by_id(str(other)[4:])
+        if npc and int(npc.get("initiate") or 0) == 2:
+            return npc["name"]
+    return None
+
+
+async def _locked(interaction: discord.Interaction, uid) -> bool:
+    name = _ambush_lock(uid)
+    if name:
+        await interaction.response.send_message(f"You're fighting **{name}**! Finish the battle first.", ephemeral=True)
+    return bool(name)
+
+
+async def _ambush(interaction: discord.Interaction, uid, q, r):
+    """Start a fight with the first initiate-2 NPC on (q, r), if any."""
+    from npcs import get_npcs_at
+    from battle_commands import start_npc_ambush
+    for npc in get_npcs_at(q, r):
+        if int(npc.get("initiate") or 0) == 2:
+            await start_npc_ambush(interaction.channel, interaction.user, npc)
+            return
 
 
 # ── Tile dialogue ──────────────────────────────────────────────────────────────
@@ -394,6 +432,8 @@ class MapView(discord.ui.LayoutView):
             auto.style = discord.ButtonStyle.danger if sailing else discord.ButtonStyle.secondary
 
     async def _board_pressed(self, interaction: discord.Interaction):
+        if await _locked(interaction, self.uid):
+            return
         player  = db.get_player(self.uid)
         actions = self._compute_board_actions(player) if player else {}
         if not actions:
@@ -404,6 +444,8 @@ class MapView(discord.ui.LayoutView):
 
     async def _rejoin(self, interaction: discord.Interaction):
         """Teleport back to the captain's position (crewmates) — the old /travel rejoin."""
+        if await _locked(interaction, self.uid):
+            return
         uid    = self.uid
         player = db.get_player(uid)
         crew   = db.get_crew(player["crew_id"]) if player and player["crew_id"] else None
@@ -430,6 +472,8 @@ class MapView(discord.ui.LayoutView):
             self.auto_task = None
             self._refresh_buttons()
             await interaction.response.edit_message(view=self)
+            return
+        if await _locked(interaction, self.uid):
             return
         uid    = self.uid
         player = db.get_player(uid)
@@ -534,6 +578,7 @@ class MapView(discord.ui.LayoutView):
             if boxes:
                 dview = DialogueView(uid, boxes)
                 await interaction.followup.send(embed=dview.embed(), view=dview, ephemeral=True)
+            await _ambush(interaction, uid, moved_q, moved_r)
 
     async def _rerender(self, interaction: discord.Interaction):
         """Re-render the map image at the player's new position and edit
@@ -554,6 +599,8 @@ class MapView(discord.ui.LayoutView):
 
     async def _move(self, interaction: discord.Interaction, direction: str):
         self._stop_auto()   # steering by hand takes over from auto-sail
+        if await _locked(interaction, self.uid):
+            return
         uid    = self.uid
         player = db.get_player(uid)
         if not player:
@@ -617,6 +664,7 @@ class MapView(discord.ui.LayoutView):
             if boxes:
                 dview = DialogueView(uid, boxes)
                 await interaction.followup.send(embed=dview.embed(), view=dview, ephemeral=True)
+            await _ambush(interaction, uid, moved_q, moved_r)
 
 
 @discord.app_commands.command(name="map", description="View your current area and move")

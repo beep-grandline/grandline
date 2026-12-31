@@ -904,6 +904,31 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
         raise
 
 
+# ── ambush (initiate 2 NPCs attack when you step onto their tile) ─────────────
+
+async def start_npc_ambush(channel, member: discord.Member, npc_row) -> bool:
+    """Start a battle against npc_row for member, posted in channel. Same setup as
+    /engage. Returns False (and starts nothing) if the player is already fighting."""
+    uid    = str(member.id)
+    player = db.get_player(uid)
+    if not player or db.get_battle_by_player(uid):
+        return False
+    npc_id     = npc_row["id"]
+    state      = battle_logic.create_battle(_build_fighter_data(player, member), build_npc_fighter(npc_row))
+    channel_id = str(channel.id)
+    battle_id  = str(uuid.uuid4())
+    db.create_battle(battle_id, channel_id, uid, f"npc:{npc_id}", state)
+    view = BattleView(fighter_a_id=uid, fighter_b_id=f"npc:{npc_id}",
+                      battle_id=battle_id, channel_id=channel_id, state=state, pings=f"<@{uid}>")
+    try:
+        msg = await channel.send(view=view)
+        db.set_battle_message(battle_id, str(msg.id))
+    except Exception:
+        db.delete_battle(battle_id)
+        raise
+    return True
+
+
 # ── test battle (used by /test battle) ────────────────────────────────────────
 
 TEST_NPC_ID = "daz"   # Mr. 1
