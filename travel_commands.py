@@ -8,6 +8,7 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import asyncio
+import random
 import discord
 from discord.ext import tasks
 import db
@@ -86,13 +87,12 @@ async def _locked(interaction: discord.Interaction, uid) -> bool:
 
 
 async def _ambush(interaction: discord.Interaction, uid, q, r):
-    """Start a fight with the first initiate-2 NPC on (q, r), if any."""
+    """Start a fight with an initiate-2 NPC on (q, r), picked at random if several are there."""
     from npcs import get_npcs_at
     from battle_commands import start_npc_ambush
-    for npc in get_npcs_at(q, r):
-        if int(npc.get("initiate") or 0) == 2:
-            await start_npc_ambush(interaction.channel, interaction.user, npc)
-            return
+    hostile = [npc for npc in get_npcs_at(q, r) if int(npc.get("initiate") or 0) == 2]
+    if hostile:
+        await start_npc_ambush(interaction.channel, interaction.user, random.choice(hostile))
 
 
 # ── Tile dialogue ──────────────────────────────────────────────────────────────
