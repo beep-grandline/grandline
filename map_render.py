@@ -126,7 +126,6 @@ MARINEFORD_TILES = [
 ]
 
 GRAY_FACILITIES = {
-    "Marine Base G8": [(50, 11)],
     "Marine Base G6": [(111, -25)],
     "Marineford":     MARINEFORD_TILES,
 }

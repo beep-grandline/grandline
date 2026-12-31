@@ -12,7 +12,6 @@ _islands: dict = {}
 # keep the centers below in sync with that file.
 SPECIAL_ISLANDS = {
     "Impel Down":     (180,   0),
-    "Marine Base G8": ( 50,  11),
     "Marine Base G6": (111, -25),
     "Marineford":     (228, -20),
 }
