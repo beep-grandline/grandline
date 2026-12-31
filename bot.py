@@ -396,7 +396,7 @@ HELP_PAGES = {
         "description": "Cooks can prepare meals that buff or restore their crew.",
         "fields": [
             ("/cook serve <dish>",           "Serve a dish to everyone on the ship."),
-            ("/cook feed @player",           "Serve a dish directly to one person."),
+            ("/cook feed @player",           "Feed a dish to one person. Only you see it."),
             ("/cookbook",                    "View your recipes and add, edit or delete them."),
         ]
     },
