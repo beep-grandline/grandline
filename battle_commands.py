@@ -55,6 +55,15 @@ _TRANSFORM_LABELS = {
 
 
 
+# ── Player-made NPCs (/npcs) ──────────────────────────────────────────────────
+# Fighter id is "cnpc:<npc id>:<maker's user id>". The maker presses that side's buttons.
+
+def _controller(fid) -> str:
+    """User id of whoever plays this fighter: the maker for a player-made NPC."""
+    fid = str(fid)
+    return fid.split(":")[2] if fid.startswith("cnpc:") else fid
+
+
 # ── Embed builders ────────────────────────────────────────────────────────────
 
 THUMB_SMALL = 4   # Discord's preview thumbnail "size" value for a small thumbnail
@@ -229,7 +238,7 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
 
     # only mention real players
     def _mention(fid):
-        return f"<@{fid}>" if not str(fid).startswith("npc:") else ""
+        return f"<@{_controller(fid)}>" if not str(fid).startswith("npc:") else ""
 
     pings = " ".join(filter(None, [_mention(fa["id"]), _mention(fb["id"])]))
 
@@ -249,7 +258,10 @@ async def _resolve_and_update(interaction: discord.Interaction, battle_id: str):
             loser_id   = str(state["fighters"][loser_key]["id"])
             winner_id  = str(state["fighters"][winner_key]["id"])
             if not loser_id.startswith("npc:") and db.get_prisoners(loser_id):
-                wq, wr = game.get_position(winner_id) if not winner_id.startswith("npc:") else (0, 0)
+                if winner_id.startswith("cnpc:"):
+                    wq, wr = game.get_position(loser_id)   # not on the map: freed where the officer fell
+                else:
+                    wq, wr = game.get_position(winner_id) if not winner_id.startswith("npc:") else (0, 0)
                 db.release_all_prisoners_of(loser_id, wq, wr)
 
         # NPCs knocked out stay defeated for good
@@ -520,8 +532,8 @@ class BattleView(discord.ui.LayoutView):
         self.add_item(box)
 
     def _side(self, uid: str):
-        if uid == self.fighter_a_id: return "a"
-        if uid == self.fighter_b_id: return "b"
+        if uid == _controller(self.fighter_a_id): return "a"
+        if uid == _controller(self.fighter_b_id): return "b"
         return None
 
     async def _guard(self, interaction: discord.Interaction):
@@ -927,6 +939,47 @@ async def start_npc_ambush(channel, member: discord.Member, npc_row) -> bool:
         db.delete_battle(battle_id)
         raise
     return True
+
+
+# ── player-made NPC fights (Fight button on /npcs) ────────────────────────────
+
+async def start_custom_npc_battle(channel, npc, target: discord.Member):
+    """Start a fight between a player-made NPC and target, posted in channel. The NPC's
+    maker plays its side. Returns why it can't start, or None once it's posted."""
+    tid    = str(target.id)
+    fid    = f"cnpc:{npc['id']}:{npc['owner_id']}"
+    player = db.get_player(tid)
+    if tid == npc["owner_id"]:
+        return "You can't fight your own NPC."
+    if not player:
+        return f"{target.display_name} isn't registered yet."
+    if player["captured_by"]:
+        return f"{target.display_name} is under arrest and cannot fight."
+    if db.get_battle_by_player(tid):
+        return f"{target.display_name} is already in a battle."
+    if db.get_battle_by_player(fid):
+        return f"**{npc['name']}** is already in a battle."
+
+    hp       = npc["hp"] or 100
+    npc_data = {
+        "id": fid, "name": npc["name"], "hp": hp, "max_hp": hp,
+        "atk": npc["atk"] or 10, "defense": npc["def"] or 10, "spd": npc["spd"] or 10,
+        "moves": db.get_custom_npc_moves(npc["id"]),
+        "block": npc["block_name"], "dodge": npc["dodge_name"], "avatar": npc["image"],
+    }
+    state      = battle_logic.create_battle(npc_data, _build_fighter_data(player, target))
+    channel_id = str(channel.id)
+    battle_id  = str(uuid.uuid4())
+    db.create_battle(battle_id, channel_id, fid, tid, state)
+    view = BattleView(fighter_a_id=fid, fighter_b_id=tid, battle_id=battle_id, channel_id=channel_id,
+                      state=state, pings=f"<@{npc['owner_id']}> <@{tid}>")
+    try:
+        msg = await channel.send(view=view)
+        db.set_battle_message(battle_id, str(msg.id))
+    except discord.HTTPException as e:
+        db.delete_battle(battle_id)
+        return f"Couldn't post the battle here: {e.text or e}"
+    return None
 
 
 # ── test battle (used by /test battle) ────────────────────────────────────────

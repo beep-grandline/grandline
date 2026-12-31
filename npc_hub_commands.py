@@ -9,10 +9,13 @@
 
 import discord
 import db
+from battle_commands import start_custom_npc_battle
 from config import GUILD_ID
+from kit_commands import KitView
 
 NPC_ROLE     = "plarpitect"
 MAX_NPCS     = 5
+NPCS_PER_PAGE = 3   # a box holds at most 40 components
 WEBHOOK_NAME = "Grand Line NPCs"
 # Uploaded pictures are posted here so they have a Discord link the webhook can use as
 # an avatar. Those links expire, so the bot re-reads the message for a fresh one.
@@ -107,7 +110,13 @@ class NpcModal(discord.ui.Modal):
                                        description="Replaces the current picture. Or use a link below.",
                                        component=self.upload))
         self.add_item(self.image_input)
+        defenses = " / ".join((n.get("block_name") or "", n.get("dodge_name") or "")).strip()
+        self.def_input   = discord.ui.TextInput(label="Block / dodge names (optional)",
+                                                default="" if defenses == "/" else defenses,
+                                                placeholder="Tin Plate Armor / Belly Bounce",
+                                                max_length=100, required=False)
         self.add_item(self.stats_input)
+        self.add_item(self.def_input)
 
     async def on_submit(self, interaction: discord.Interaction):
         name  = str(self.name_input.value).strip()
@@ -133,6 +142,9 @@ class NpcModal(discord.ui.Modal):
             db.update_custom_npc(npc_id, name, stats)
         else:
             npc_id = db.add_custom_npc(self.box.uid, name, None, stats)
+            self.box.page = MAX_NPCS   # build() clamps this to the last page, where the new NPC is
+        block, _, dodge = str(self.def_input.value).partition("/")
+        db.set_custom_npc_defenses(npc_id, block.strip() or None, dodge.strip() or None)
         # picture: an upload wins over a link; on edit, leaving both empty keeps an uploaded picture
         if upload:
             try:
@@ -172,37 +184,93 @@ class SpeakModal(discord.ui.Modal):
             await interaction.followup.send(f"Couldn't post that: {e.text or e}", ephemeral=True)
 
 
+class NpcKitView(KitView):
+    """The /moves box, but for one of your NPCs. All keywords are allowed."""
+    def __init__(self, member, npc):
+        self.npc = npc
+        super().__init__(member)
+
+    def heading(self):
+        return f"{self.npc['name']}'s moves"
+
+    def load_moves(self):
+        return db.get_custom_npc_moves(self.npc["id"])
+
+    def save_moves(self, moves):
+        db.set_custom_npc_moves(self.npc["id"], moves)
+
+    def unlocked(self):
+        return None   # None skips the weapon check
+
+
+class FightPicker(discord.ui.View):
+    """Pick who the NPC fights; the battle is posted in the current channel."""
+    def __init__(self, npc):
+        super().__init__(timeout=120)
+        self.npc = npc
+
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder="Choose a player...")
+    async def pick(self, interaction: discord.Interaction, select: discord.ui.UserSelect):
+        await interaction.response.defer()
+        await refresh_image(interaction.client, self.npc)
+        problem = await start_custom_npc_battle(interaction.channel, self.npc, select.values[0])
+        if problem:
+            await interaction.followup.send(problem, ephemeral=True)
+            return
+        await interaction.edit_original_response(
+            content=f"⚔️ **{self.npc['name']}** attacks {select.values[0].mention}! You play {self.npc['name']}.",
+            view=None)
+
+
 class NpcHubView(discord.ui.LayoutView):
     def __init__(self, member):
         super().__init__(timeout=600)
         self.member = member
         self.uid    = str(member.id)
+        self.page   = 0
         self.build()
 
     def build(self):
         self.clear_items()
-        npcs = db.get_custom_npcs(self.uid)
+        npcs  = db.get_custom_npcs(self.uid)
+        pages = max(1, -(-len(npcs) // NPCS_PER_PAGE))
+        self.page = min(self.page, pages - 1)
+        start = self.page * NPCS_PER_PAGE
         box = discord.ui.Container(
             discord.ui.TextDisplay(f"## {self.member.mention}'s NPCs"),
             discord.ui.Separator(spacing=discord.SeparatorSpacing.small),
         )
-        for n in npcs:
+        for n in npcs[start:start + NPCS_PER_PAGE]:
             if _is_url(n.get("image")):
                 box.add_item(discord.ui.Section(discord.ui.TextDisplay(npc_line(n)),
                                                 accessory=discord.ui.Thumbnail(n["image"])))
             else:
                 box.add_item(discord.ui.TextDisplay(npc_line(n)))
             speak = discord.ui.Button(label="Speak", style=discord.ButtonStyle.primary)
+            moves = discord.ui.Button(label="Moves", style=discord.ButtonStyle.secondary)
+            fight = discord.ui.Button(label="Fight", style=discord.ButtonStyle.primary)
             edit  = discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary)
             dele  = discord.ui.Button(label="Delete", style=discord.ButtonStyle.danger)
             speak.callback = self._speak_cb(n["id"])
+            moves.callback = self._moves_cb(n["id"])
+            fight.callback = self._fight_cb(n["id"])
             edit.callback  = self._edit_cb(n["id"])
             dele.callback  = self._delete_cb(n["id"])
-            box.add_item(discord.ui.ActionRow(speak, edit, dele))
+            box.add_item(discord.ui.ActionRow(speak, fight, moves, edit, dele))
+        row = discord.ui.ActionRow()
         if len(npcs) < MAX_NPCS:
             add = discord.ui.Button(label="+ New NPC", style=discord.ButtonStyle.success)
             add.callback = self._add
-            box.add_item(discord.ui.ActionRow(add))
+            row.add_item(add)
+        if pages > 1:
+            prev = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, disabled=self.page == 0)
+            nxt  = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, disabled=self.page >= pages - 1)
+            prev.callback = lambda i: self._turn(i, -1)
+            nxt.callback  = lambda i: self._turn(i, 1)
+            row.add_item(prev)
+            row.add_item(nxt)
+        if row.children:
+            box.add_item(row)
         self.add_item(box)
 
     async def _get(self, interaction, npc_id):
@@ -215,6 +283,29 @@ class NpcHubView(discord.ui.LayoutView):
 
     async def _add(self, interaction):
         await interaction.response.send_modal(NpcModal(self))
+
+    async def _turn(self, interaction, step):
+        self.page += step
+        self.build()
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_PINGS)
+
+    def _moves_cb(self, npc_id):
+        async def cb(interaction):
+            n = await self._get(interaction, npc_id)
+            if n:
+                view = NpcKitView(self.member, n)
+                await interaction.response.send_message(view=view, ephemeral=True, allowed_mentions=NO_PINGS)
+                view.origin  = interaction
+                view.message = await interaction.original_response()
+        return cb
+
+    def _fight_cb(self, npc_id):
+        async def cb(interaction):
+            n = await self._get(interaction, npc_id)
+            if n:
+                await interaction.response.send_message(f"Who does **{n['name']}** fight?", view=FightPicker(n),
+                                                        ephemeral=True)
+        return cb
 
     def _speak_cb(self, npc_id):
         async def cb(interaction):
@@ -239,7 +330,7 @@ class NpcHubView(discord.ui.LayoutView):
         return cb
 
 
-@discord.app_commands.command(name="npcs", description="Your NPCs: create them, edit them and speak as them")
+@discord.app_commands.command(name="npcs", description="Your NPCs: create them, speak as them and fight as them")
 @discord.app_commands.guilds(GUILD_ID)
 async def npcs_cmd(interaction: discord.Interaction):
     if not _allowed(interaction.user):

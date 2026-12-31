@@ -229,8 +229,8 @@ class KitAddModal(discord.ui.Modal):
         name_raw, p_raw, a_raw, s_raw, kw_raw = self._raws()
         name   = name_raw.strip()[:50] or "Unnamed"
         result = build_pool_move(name, _parse_int(p_raw), _parse_int(a_raw), _parse_int(s_raw),
-                                 [k.upper() for k in kw_raw.split()], weapon_keywords(self.uid))
-        moves  = db.get_player_moves(self.uid)
+                                 [k.upper() for k in kw_raw.split()], self.box.unlocked())
+        moves  = self.box.load_moves()
         errors = list(result["errors"])
         others = [m for m in moves if not self.replace_name or m["name"].lower() != self.replace_name.lower()]
         if any(m["name"].lower() == name.lower() for m in others):
@@ -251,9 +251,9 @@ class KitAddModal(discord.ui.Modal):
                 moves.append(move)
             else:
                 moves[idx] = move
-            db.set_player_moves(self.uid, moves)
         else:
-            db.add_player_move(self.uid, move)
+            moves.append(move)
+        self.box.save_moves(moves)
 
         self.box.build()
         if interaction.message and self.box.message and interaction.message.id == self.box.message.id:
@@ -297,6 +297,19 @@ class KitView(discord.ui.LayoutView):
         self.message = None
         self.build()
 
+    # where the moves live; NpcKitView (npc_hub_commands.py) overrides these
+    def heading(self):
+        return f"{self.member.mention}'s kit"
+
+    def load_moves(self):
+        return db.get_player_moves(self.uid)
+
+    def save_moves(self, moves):
+        db.set_player_moves(self.uid, moves)
+
+    def unlocked(self):
+        return weapon_keywords(self.uid)
+
     async def refresh(self):
         """Redraw the box from outside a button press on it."""
         self.build()
@@ -305,10 +318,10 @@ class KitView(discord.ui.LayoutView):
 
     def build(self):
         self.clear_items()
-        moves = db.get_player_moves(self.uid)
+        moves = self.load_moves()
         small = discord.SeparatorSpacing.small
         box = discord.ui.Container(
-            discord.ui.TextDisplay(f"## {self.member.mention}'s kit"),
+            discord.ui.TextDisplay(f"## {self.heading()}"),
             discord.ui.Separator(spacing=small),
         )
         for m in moves:
@@ -339,7 +352,7 @@ class KitView(discord.ui.LayoutView):
         async def cb(interaction):
             if not await self._mine(interaction):
                 return
-            m = next((x for x in db.get_player_moves(self.uid) if x["name"] == name), None)
+            m = next((x for x in self.load_moves() if x["name"] == name), None)
             if not m:
                 await interaction.response.send_message(f"**{name}** isn't in your kit anymore.", ephemeral=True)
                 return
@@ -355,7 +368,7 @@ class KitView(discord.ui.LayoutView):
         async def cb(interaction):
             if not await self._mine(interaction):
                 return
-            db.remove_player_move(self.uid, name)
+            self.save_moves([m for m in self.load_moves() if m["name"] != name])
             self.build()
             await interaction.response.edit_message(view=self, allowed_mentions=discord.AllowedMentions.none())
         return cb

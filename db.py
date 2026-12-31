@@ -6,6 +6,10 @@ db = sqlite3.connect("grandline.db", check_same_thread=False)
 db.row_factory = sqlite3.Row
 
 def init_db():
+    # old battles table was keyed by channel, so a second battle in a channel erased the
+    # first. Battles are wiped on every startup, so it's safe to just recreate it.
+    if any(c["name"] == "channel_id" and c["pk"] for c in db.execute("PRAGMA table_info(battles)")):
+        db.execute("DROP TABLE battles")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS hexes (
             q             INTEGER NOT NULL,
@@ -82,7 +86,8 @@ def init_db():
         );
 
         CREATE TABLE IF NOT EXISTS battles (
-            channel_id   TEXT PRIMARY KEY,
+            battle_id    TEXT PRIMARY KEY,
+            channel_id   TEXT NOT NULL,
             fighter_a_id TEXT NOT NULL,
             fighter_b_id TEXT NOT NULL,
             state        TEXT NOT NULL,
@@ -132,6 +137,9 @@ def init_db():
         "ALTER TABLE crews   ADD COLUMN ship_url        TEXT DEFAULT NULL",
         "ALTER TABLE crews   ADD COLUMN motto           TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN image_ref   TEXT DEFAULT NULL",
+        "ALTER TABLE custom_npcs ADD COLUMN moves_json  TEXT DEFAULT NULL",
+        "ALTER TABLE custom_npcs ADD COLUMN block_name  TEXT DEFAULT NULL",
+        "ALTER TABLE custom_npcs ADD COLUMN dodge_name  TEXT DEFAULT NULL",
     ]:
         try:
             db.execute(sql)
@@ -988,6 +996,18 @@ def update_custom_npc(npc_id, name, stats):
     atk, df, spd, hp = stats or (None, None, None, None)
     db.execute("UPDATE custom_npcs SET name=?, atk=?, def=?, spd=?, hp=? WHERE id=?",
                (name, atk, df, spd, hp, npc_id))
+    db.commit()
+
+def set_custom_npc_defenses(npc_id, block_name, dodge_name):
+    db.execute("UPDATE custom_npcs SET block_name=?, dodge_name=? WHERE id=?", (block_name, dodge_name, npc_id))
+    db.commit()
+
+def get_custom_npc_moves(npc_id):
+    r = db.execute("SELECT moves_json FROM custom_npcs WHERE id=?", (npc_id,)).fetchone()
+    return json.loads(r["moves_json"]) if r and r["moves_json"] else []
+
+def set_custom_npc_moves(npc_id, moves):
+    db.execute("UPDATE custom_npcs SET moves_json=? WHERE id=?", (json.dumps(moves), npc_id))
     db.commit()
 
 def set_custom_npc_image(npc_id, image, image_ref):
