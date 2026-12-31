@@ -131,6 +131,7 @@ def init_db():
         "ALTER TABLE crews   ADD COLUMN ship_name       TEXT DEFAULT NULL",
         "ALTER TABLE crews   ADD COLUMN ship_url        TEXT DEFAULT NULL",
         "ALTER TABLE crews   ADD COLUMN motto           TEXT DEFAULT NULL",
+        "ALTER TABLE custom_npcs ADD COLUMN image_ref   TEXT DEFAULT NULL",
     ]:
         try:
             db.execute(sql)
@@ -978,14 +979,20 @@ def get_custom_npc(npc_id):
 
 def add_custom_npc(owner_id, name, image, stats):
     atk, df, spd, hp = stats or (None, None, None, None)
-    db.execute("INSERT INTO custom_npcs (owner_id, name, image, atk, def, spd, hp) VALUES (?,?,?,?,?,?,?)",
-               (str(owner_id), name, image, atk, df, spd, hp))
+    cur = db.execute("INSERT INTO custom_npcs (owner_id, name, image, atk, def, spd, hp) VALUES (?,?,?,?,?,?,?)",
+                     (str(owner_id), name, image, atk, df, spd, hp))
+    db.commit()
+    return cur.lastrowid
+
+def update_custom_npc(npc_id, name, stats):
+    atk, df, spd, hp = stats or (None, None, None, None)
+    db.execute("UPDATE custom_npcs SET name=?, atk=?, def=?, spd=?, hp=? WHERE id=?",
+               (name, atk, df, spd, hp, npc_id))
     db.commit()
 
-def update_custom_npc(npc_id, name, image, stats):
-    atk, df, spd, hp = stats or (None, None, None, None)
-    db.execute("UPDATE custom_npcs SET name=?, image=?, atk=?, def=?, spd=?, hp=? WHERE id=?",
-               (name, image, atk, df, spd, hp, npc_id))
+def set_custom_npc_image(npc_id, image, image_ref):
+    """image_ref is 'channel_id:message_id' of an uploaded picture, or None for a plain link."""
+    db.execute("UPDATE custom_npcs SET image=?, image_ref=? WHERE id=?", (image, image_ref, npc_id))
     db.commit()
 
 def delete_custom_npc(npc_id):

@@ -64,7 +64,7 @@ from spyglass import spyglass_cmd, load_islands, prerender_all_flags, invalidate
 import banners
 bot.tree.add_command(spyglass_cmd)
 from cook_commands import cook_group, cookbook_cmd
-from npc_hub_commands import npcs_cmd, npc_line
+from npc_hub_commands import npcs_cmd, npc_line, refresh_image as refresh_npc_image
 bot.tree.add_command(cook_group)
 bot.tree.add_command(cookbook_cmd)
 bot.tree.add_command(npcs_cmd)
@@ -2377,7 +2377,10 @@ async def admin_npcs(interaction: discord.Interaction, island: str = None, user:
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
     if user:
+        await interaction.response.defer(ephemeral=True)
         made = db.get_custom_npcs(user.id)
+        for n in made:
+            await refresh_npc_image(interaction.client, n)
         box  = discord.ui.Container(discord.ui.TextDisplay(f"## {user.mention}'s NPCs"),
                                     discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
         for n in made:
@@ -2390,8 +2393,7 @@ async def admin_npcs(interaction: discord.Interaction, island: str = None, user:
             box.add_item(discord.ui.TextDisplay("No NPCs."))
         view = discord.ui.LayoutView()
         view.add_item(box)
-        await interaction.response.send_message(view=view, ephemeral=True,
-                                                allowed_mentions=discord.AllowedMentions.none())
+        await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         return
     if not island:
         await interaction.response.send_message("Pick an island or a user.", ephemeral=True)

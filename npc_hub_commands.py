@@ -14,6 +14,9 @@ from config import GUILD_ID
 NPC_ROLE     = "plarpitect"
 MAX_NPCS     = 5
 WEBHOOK_NAME = "Grand Line NPCs"
+# Uploaded pictures are posted here so they have a Discord link the webhook can use as
+# an avatar. Those links expire, so the bot re-reads the message for a fresh one.
+NPC_IMAGE_CHANNEL_ID = 1519738308756901928
 NO_PINGS     = discord.AllowedMentions.none()
 
 _webhooks = {}   # channel id -> webhook the bot posts NPC lines through
@@ -50,6 +53,28 @@ def _parse_stats(raw):
     return tuple(int(p) for p in parts)
 
 
+async def refresh_image(client, n):
+    """For an uploaded picture, fetch its message for a fresh (unexpired) link and save it."""
+    if not n.get("image_ref"):
+        return
+    try:
+        ch_id, msg_id = (int(x) for x in n["image_ref"].split(":"))
+        ch  = client.get_channel(ch_id) or await client.fetch_channel(ch_id)
+        msg = await ch.fetch_message(msg_id)
+        n["image"] = msg.attachments[0].url
+        db.set_custom_npc_image(n["id"], n["image"], n["image_ref"])
+    except Exception as e:
+        print(f"[npcs] couldn't refresh the picture for NPC {n['id']}: {e}")
+
+
+async def _store_upload(client, upload, name, owner):
+    """Posts the uploaded picture to the image channel. Returns (link, 'channel:message')."""
+    ch  = client.get_channel(NPC_IMAGE_CHANNEL_ID) or await client.fetch_channel(NPC_IMAGE_CHANNEL_ID)
+    msg = await ch.send(f"NPC picture · **{name}** · by {owner.mention}", file=await upload.to_file(),
+                        allowed_mentions=NO_PINGS)
+    return msg.attachments[0].url, f"{ch.id}:{msg.id}"
+
+
 async def _webhook_for(channel, bot_user):
     """One webhook per channel, reused. Threads post through their parent's webhook."""
     parent = channel.parent if isinstance(channel, discord.Thread) else channel
@@ -70,12 +95,17 @@ class NpcModal(discord.ui.Modal):
         self.npc = npc
         n = npc or {}
         stats = "/".join(str(n[k]) for k in ("atk", "def", "spd", "hp")) if n.get("atk") is not None else ""
+        link  = "" if n.get("image_ref") else (n.get("image") or "")   # uploaded pictures don't show a link
         self.name_input  = discord.ui.TextInput(label="Name", default=n.get("name", ""), max_length=80)
-        self.image_input = discord.ui.TextInput(label="Image URL (optional)", default=n.get("image") or "",
+        self.upload      = discord.ui.FileUpload(required=False, max_values=1)
+        self.image_input = discord.ui.TextInput(label="Image URL (optional)", default=link,
                                                 max_length=500, required=False)
         self.stats_input = discord.ui.TextInput(label="Stats: atk/def/spd/hp (optional)", default=stats,
                                                 placeholder="45/65/40/150", max_length=40, required=False)
         self.add_item(self.name_input)
+        self.add_item(discord.ui.Label(text="Picture: upload an image (optional)",
+                                       description="Replaces the current picture. Or use a link below.",
+                                       component=self.upload))
         self.add_item(self.image_input)
         self.add_item(self.stats_input)
 
@@ -87,18 +117,33 @@ class NpcModal(discord.ui.Modal):
             await interaction.response.send_message(
                 "Stats must be four numbers like `45/65/40/150` (atk/def/spd/hp), or left blank.", ephemeral=True)
             return
+        upload = self.upload.values[0] if self.upload.values else None
+        if upload and not (upload.content_type or "").startswith("image/"):
+            await interaction.response.send_message("The upload must be an image.", ephemeral=True)
+            return
         if image and not _is_url(image):
             await interaction.response.send_message("The image must be a link starting with http.", ephemeral=True)
             return
+        if not self.npc and len(db.get_custom_npcs(self.box.uid)) >= MAX_NPCS:
+            await interaction.response.send_message(f"You can have at most {MAX_NPCS} NPCs.", ephemeral=True)
+            return
+        await interaction.response.defer()   # posting an upload can take longer than 3 seconds
         if self.npc:
-            db.update_custom_npc(self.npc["id"], name, image, stats)
+            npc_id = self.npc["id"]
+            db.update_custom_npc(npc_id, name, stats)
         else:
-            if len(db.get_custom_npcs(self.box.uid)) >= MAX_NPCS:
-                await interaction.response.send_message(f"You can have at most {MAX_NPCS} NPCs.", ephemeral=True)
-                return
-            db.add_custom_npc(self.box.uid, name, image, stats)
+            npc_id = db.add_custom_npc(self.box.uid, name, None, stats)
+        # picture: an upload wins over a link; on edit, leaving both empty keeps an uploaded picture
+        if upload:
+            try:
+                db.set_custom_npc_image(npc_id, *await _store_upload(interaction.client, upload, name,
+                                                                     interaction.user))
+            except Exception as e:
+                await interaction.followup.send(f"Couldn't save that picture ({type(e).__name__}).", ephemeral=True)
+        elif image or not (self.npc and self.npc.get("image_ref")):
+            db.set_custom_npc_image(npc_id, image or None, None)
         self.box.build()
-        await interaction.response.edit_message(view=self.box, allowed_mentions=NO_PINGS)
+        await interaction.edit_original_response(view=self.box, allowed_mentions=NO_PINGS)
 
 
 class SpeakModal(discord.ui.Modal):
@@ -110,6 +155,8 @@ class SpeakModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         channel = interaction.channel
+        await interaction.response.defer()
+        await refresh_image(interaction.client, self.npc)
         try:
             wh = await _webhook_for(channel, interaction.client.user)
             kwargs = {"thread": channel} if isinstance(channel, discord.Thread) else {}
@@ -118,14 +165,11 @@ class SpeakModal(discord.ui.Modal):
                           allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
                           **kwargs)
         except discord.Forbidden:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "I need the **Manage Webhooks** permission in this channel to speak as NPCs.", ephemeral=True)
-            return
         except discord.HTTPException as e:
             _webhooks.pop(getattr(channel, "parent_id", None) or channel.id, None)
-            await interaction.response.send_message(f"Couldn't post that: {e.text or e}", ephemeral=True)
-            return
-        await interaction.response.defer()
+            await interaction.followup.send(f"Couldn't post that: {e.text or e}", ephemeral=True)
 
 
 class NpcHubView(discord.ui.LayoutView):
@@ -201,5 +245,7 @@ async def npcs_cmd(interaction: discord.Interaction):
     if not _allowed(interaction.user):
         await interaction.response.send_message(f"Only the **{NPC_ROLE}** role can use this.", ephemeral=True)
         return
-    await interaction.response.send_message(view=NpcHubView(interaction.user), ephemeral=True,
-                                            allowed_mentions=NO_PINGS)
+    await interaction.response.defer(ephemeral=True)
+    for n in db.get_custom_npcs(interaction.user.id):
+        await refresh_image(interaction.client, n)
+    await interaction.followup.send(view=NpcHubView(interaction.user), ephemeral=True, allowed_mentions=NO_PINGS)
