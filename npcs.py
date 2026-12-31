@@ -70,7 +70,7 @@ def get_npcs_at(q: int, r: int) -> list:
     """
     Which NPCs are at (q, r) is driven by the map JSON (tile meta `npcs`: a
     list of NPC ids placed in the island editor). Their stats/behaviour still
-    come from data/npcs.csv, looked up by id. NPC q/r columns are ignored.
+    come from data/npcs.csv, looked up by id.
     """
     from map_render import get_tile_meta   # lazy import avoids circular load
     meta = get_tile_meta(q, r) or {}
