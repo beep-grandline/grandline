@@ -2708,7 +2708,7 @@ ALLEGIANCE_ROLES = ["Pirate", "Marine"]
 JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
 GAMES_PING_ROLE  = "game ping"    # server role for "Get pinged for server games"
 SPOILER_ROLE     = "spoilers"     # server role for the One Piece spoiler channel
-NEWS_ROLE        = ""             # server role for "Get pinged for One Piece news" (name not set yet)
+NEWS_ROLE        = "op news"      # server role for "Get pinged for One Piece news"
 
 ALLEGIANCE_EMOJI = {"Pirate": "🏴‍☠️", "Marine": "⚓"}
 JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
