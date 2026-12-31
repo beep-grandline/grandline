@@ -76,7 +76,7 @@ def get_npcs_at(q: int, r: int) -> list:
     out = []
     for npc_id in meta.get("npcs", []):
         npc = get_npc_by_id(str(npc_id))
-        if npc and not db.is_npc_defeated(npc["id"]):
+        if npc and not db.is_npc_defeated(npc["id"]) and not db.is_npc_disabled(npc["id"]):
             out.append(npc)
     return out
 

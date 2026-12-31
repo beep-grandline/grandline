@@ -2295,6 +2295,93 @@ async def admin_settings(interaction: discord.Interaction):
     await interaction.response.send_message(view=SettingsView(), ephemeral=True)
 
 
+# ── /admin npcs — turn NPCs on an island on and off ────────────────────────────
+
+NPCS_PER_PAGE = 10
+
+
+class NpcAdminView(discord.ui.LayoutView):
+    """NPCs placed on one island, each with an Enable/Disable button. A disabled NPC
+    doesn't appear on its tile and can't be engaged."""
+
+    def __init__(self, island, entries):
+        super().__init__(timeout=600)
+        self.island  = island
+        self.entries = entries   # [(npc_id, q, r)]
+        self.page    = 0
+        self._build()
+
+    def _build(self):
+        from npcs import get_npc_by_id
+        self.clear_items()
+        pages = max(1, -(-len(self.entries) // NPCS_PER_PAGE))
+        self.page = min(self.page, pages - 1)
+        box = discord.ui.Container()
+        box.add_item(discord.ui.TextDisplay(f"## NPCs · {self.island}"))
+        box.add_item(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
+        if not self.entries:
+            box.add_item(discord.ui.TextDisplay("*No NPCs are placed on this island.*"))
+        start = self.page * NPCS_PER_PAGE
+        for npc_id, q, r in self.entries[start:start + NPCS_PER_PAGE]:
+            row  = get_npc_by_id(npc_id)
+            if not row:
+                box.add_item(discord.ui.TextDisplay(f"`{npc_id}` · `{q},{r}` · *not in npcs.csv*"))
+                continue
+            text = f"**{row['name']}** · `{q},{r}`"
+            if db.is_npc_defeated(npc_id):
+                text += " · *defeated*"
+            on  = not db.is_npc_disabled(npc_id)
+            btn = discord.ui.Button(label="Disable" if on else "Enable",
+                                    style=discord.ButtonStyle.danger if on else discord.ButtonStyle.success)
+            btn.callback = self._toggle(npc_id)
+            box.add_item(discord.ui.Section(discord.ui.TextDisplay(text), accessory=btn))
+        if pages > 1:
+            prev = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, disabled=self.page == 0)
+            nxt  = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, disabled=self.page >= pages - 1)
+            prev.callback = self._turn(-1)
+            nxt.callback  = self._turn(1)
+            box.add_item(discord.ui.ActionRow(prev, nxt))
+            box.add_item(discord.ui.TextDisplay(f"-# Page {self.page + 1} of {pages}"))
+        self.add_item(box)
+
+    def _toggle(self, npc_id):
+        async def cb(interaction: discord.Interaction):
+            if not is_admin(interaction):
+                await interaction.response.send_message("No permission.", ephemeral=True)
+                return
+            db.set_npc_disabled(npc_id, not db.is_npc_disabled(npc_id))
+            self._build()
+            await interaction.response.edit_message(view=self)
+        return cb
+
+    def _turn(self, step):
+        async def cb(interaction: discord.Interaction):
+            self.page += step
+            self._build()
+            await interaction.response.edit_message(view=self)
+        return cb
+
+
+async def _island_autocomplete(interaction: discord.Interaction, current: str):
+    return [discord.app_commands.Choice(name=n, value=n)
+            for n in map_render.island_names() if current.lower() in n.lower()][:25]
+
+
+@admin_group.command(name="npcs", description="Turn the NPCs on an island on and off")
+@discord.app_commands.describe(island="Island to list NPCs for")
+@discord.app_commands.autocomplete(island=_island_autocomplete)
+async def admin_npcs(interaction: discord.Interaction, island: str):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    entries = map_render.npcs_on_island(island)
+    if entries is None:
+        await interaction.response.send_message(f"No island named **{island}**.", ephemeral=True)
+        return
+    name = next((n for n in map_render.island_names() if n.lower() == island.lower()), island)
+    await interaction.response.send_message(view=NpcAdminView(name, entries), ephemeral=True)
+
+
 @admin_group.command(name="patch", description="Restore a player's crew, Captain and Pirate roles from the database")
 @discord.app_commands.describe(user="Player whose roles to fix")
 async def admin_patch(interaction: discord.Interaction, user: discord.Member):
@@ -2386,6 +2473,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
+        ("/admin npcs",         "Turn the NPCs on an island on and off."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin patch",        "Restore a player's crew, Captain and Pirate roles from the database."),
         ("/admin settings",     "Turn game settings on and off."),

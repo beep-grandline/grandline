@@ -52,6 +52,10 @@ def init_db():
             npc_id TEXT PRIMARY KEY
         );
 
+        CREATE TABLE IF NOT EXISTS disabled_npcs (
+            npc_id TEXT PRIMARY KEY
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT
@@ -940,6 +944,16 @@ def mark_npc_defeated(npc_id):
 
 def is_npc_defeated(npc_id):
     return db.execute("SELECT 1 FROM defeated_npcs WHERE npc_id=?", (npc_id,)).fetchone() is not None
+
+def is_npc_disabled(npc_id):
+    return db.execute("SELECT 1 FROM disabled_npcs WHERE npc_id=?", (npc_id,)).fetchone() is not None
+
+def set_npc_disabled(npc_id, disabled):
+    if disabled:
+        db.execute("INSERT OR IGNORE INTO disabled_npcs (npc_id) VALUES (?)", (npc_id,))
+    else:
+        db.execute("DELETE FROM disabled_npcs WHERE npc_id=?", (npc_id,))
+    db.commit()
 
 def reset_all():
     """Wipes all player/crew/battle progress. Leaves the world (hexes, islands) intact."""

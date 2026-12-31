@@ -467,6 +467,25 @@ def get_dialogue(q, r):
     return list(m.get("dialogue", [])) if m else []
 
 
+def island_names():
+    """Names of every island on the map, in map order."""
+    _load_map()
+    return [isl["name"] for isl in _cache["islands"]]
+
+
+def npcs_on_island(name):
+    """[(npc_id, q, r)] for every NPC placed on the named island's tiles."""
+    _load_map()
+    isl = next((i for i in _cache["islands"] if i["name"].lower() == name.lower()), None)
+    if not isl:
+        return None
+    out = []
+    for (q, r) in sorted(isl["tiles"]):
+        for npc_id in (_cache["tile_meta"].get((q, r)) or {}).get("npcs", []):
+            out.append((str(npc_id), q, r))
+    return out
+
+
 def islands_near(pq, pr, reach):
     """
     Broad-phase: island index entries whose tiles could fall within `reach`

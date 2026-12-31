@@ -871,6 +871,9 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
     if db.is_npc_defeated(npc_row["id"]):
         await interaction.response.send_message(f"{npc_row['name']} has already been defeated.", ephemeral=True)
         return
+    if db.is_npc_disabled(npc_row["id"]):
+        await interaction.response.send_message(f"{npc_row['name']} isn't here right now.", ephemeral=True)
+        return
 
     a_data     = _build_fighter_data(player, interaction.user)
     b_data     = build_npc_fighter(npc_row)
