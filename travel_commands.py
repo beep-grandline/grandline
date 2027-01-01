@@ -45,9 +45,9 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
     players = game.get_players_at(q, r, exclude_uid=uid)
 
     for npc in npcs:
-        if int(npc.get("initiate") or 0) == 2:
+        if int(npc.get("initiate") or 0) == 2 and db.get_player_hp(uid)[0] > 0:   # leaves you alone at 0 HP
             lines.append(f"⚔️ **{npc['name']}** attacks!")
-        elif player and should_npc_initiate(npc, player):
+        elif player and should_npc_initiate(npc, player) and db.get_player_hp(uid)[0] > 0:
             lines.append(f"⚔️ **{npc['name']}** is hostile! Use `/engage` to fight.")
         else:
             lines.append(f"⚠️ **{npc['name']}** is here.")

@@ -139,6 +139,9 @@ def _finished_view(state, growth_lines=None, pings=""):
     return view
 
 
+KNOCKED_OUT = "You're at 0 HP. Heal up before you fight."
+
+
 def _build_fighter_data(player_row, member: discord.Member):
     type1, type2 = get_fighter_types(player_row["fruit_id"] if player_row["fruit_id"] else None)
     moves = db.get_player_moves(str(member.id))
@@ -695,6 +698,12 @@ class ChallengeView(discord.ui.View):
                 return
 
         for pid, mention in [(cid, self.challenger.mention), (tid, self.target.mention)]:
+            if db.get_player_hp(pid)[0] <= 0:
+                await interaction.response.edit_message(
+                    content=f"{mention} is at 0 HP and can't fight.",
+                    embed=None, view=None,
+                )
+                return
             if db.get_battle_by_player(pid):
                 await interaction.response.edit_message(
                     content=f"{mention} is already in a battle.",
@@ -800,6 +809,14 @@ async def battle_cmd(interaction: discord.Interaction, target: discord.Member):
             f"{target.display_name} isn't registered yet.", ephemeral=True
         )
         return
+    if db.get_player_hp(uid)[0] <= 0:
+        await interaction.response.send_message(KNOCKED_OUT, ephemeral=True)
+        return
+    if db.get_player_hp(str(target.id))[0] <= 0:
+        await interaction.response.send_message(
+            f"{target.display_name} is at 0 HP and can't fight.", ephemeral=True
+        )
+        return
     if db.get_setting("proximity_battle") and game.get_position(uid) != game.get_position(str(target.id)):
         await interaction.response.send_message(
             f"You need to be on the same tile as {target.display_name} to challenge them.", ephemeral=True
@@ -871,6 +888,10 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
         )
         return
 
+    if db.get_player_hp(uid)[0] <= 0:
+        await interaction.response.send_message(KNOCKED_OUT, ephemeral=True)
+        return
+
     if not target.startswith("npc:"):
         await interaction.response.send_message("Select an NPC from the list.", ephemeral=True)
         return
@@ -920,10 +941,11 @@ async def engage_cmd(interaction: discord.Interaction, target: str):
 
 async def start_npc_ambush(channel, member: discord.Member, npc_row) -> bool:
     """Start a battle against npc_row for member, posted in channel. Same setup as
-    /engage. Returns False (and starts nothing) if the player is already fighting."""
+    /engage. Returns False (and starts nothing) if the player is already fighting
+    or at 0 HP."""
     uid    = str(member.id)
     player = db.get_player(uid)
-    if not player or db.get_battle_by_player(uid):
+    if not player or db.get_battle_by_player(uid) or db.get_player_hp(uid)[0] <= 0:
         return False
     npc_id     = npc_row["id"]
     state      = battle_logic.create_battle(_build_fighter_data(player, member), build_npc_fighter(npc_row))
@@ -955,6 +977,8 @@ async def start_custom_npc_battle(channel, npc, target: discord.Member):
         return f"{target.display_name} isn't registered yet."
     if player["captured_by"]:
         return f"{target.display_name} is under arrest and cannot fight."
+    if db.get_player_hp(tid)[0] <= 0:
+        return f"{target.display_name} is at 0 HP and can't fight."
     if db.get_battle_by_player(tid):
         return f"{target.display_name} is already in a battle."
     if db.get_battle_by_player(fid):
