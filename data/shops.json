@@ -43,5 +43,41 @@
         "items": ["bandage", "salve", "burn ointment"]
       }
     ]
+  },
+  "kyukagrocery": {
+    "name": "Kyuka Grocery Store",
+    "title": "# Kyuka Grocery Store",
+    "image": "",
+    "colour": "#E8A33D",
+    "dropdowns": [
+      {
+        "placeholder": "Meat",
+        "items": ["beef", "chicken", "pork"]
+      },
+      {
+        "placeholder": "Dairy",
+        "items": ["cheese", "butter"]
+      },
+      {
+        "placeholder": "Grain",
+        "items": ["rice", "flour", "noodles"]
+      },
+      {
+        "placeholder": "Produce",
+        "items": ["tomato", "potato", "tangerine"]
+      },
+      {
+        "placeholder": "Fungus",
+        "items": ["button mushroom"]
+      },
+      {
+        "placeholder": "Seasoning",
+        "items": ["salt", "chili pepper"]
+      },
+      {
+        "placeholder": "Sweet",
+        "items": ["honey", "sugar"]
+      }
+    ]
   }
 }
