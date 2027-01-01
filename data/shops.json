@@ -151,5 +151,25 @@
         "items": ["sword", "scythe", "spear", "pistol", "shotgun", "rifle"]
       }
     ]
+  },
+  "weapons": {
+    "name": "Weapon Shop",
+    "title": "# Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Blades",
+        "items": ["sword", "naginata", "scythe", "axe", "knife"]
+      },
+      {
+        "placeholder": "Blunt",
+        "items": ["hammer", "club", "jitte", "staff", "whip", "knuckles"]
+      },
+      {
+        "placeholder": "Spears & Ranged",
+        "items": ["spear", "pistol", "shotgun", "rifle", "bow", "slingshot"]
+      }
+    ]
   }
 }

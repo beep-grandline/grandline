@@ -2140,6 +2140,8 @@ async def shop_cmd(interaction: discord.Interaction):
         await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
         return
     found = shops.get_shops_at(*game.get_position(uid))
+    if db.get_setting("weapons_anywhere", True):
+        found.append(shops.load_shops()["weapons"])
     if not found:
         await interaction.response.send_message("There's no shop on this tile.", ephemeral=True)
         return
@@ -2293,6 +2295,7 @@ SETTINGS = {
     "Battle":    [("proximity_battle", "Proximity battle", False)],
     "Minigames": [("blackjack_open", "Blackjack", True),
                   ("slots_open",     "Slots",     True)],
+    "Shops":     [("weapons_anywhere", "Weapon shop on every tile", True)],
 }
 SETTING_DEFAULTS = {key: default for items in SETTINGS.values() for key, _, default in items}
 
