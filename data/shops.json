@@ -19,7 +19,7 @@
     "dropdowns": [
       {
         "placeholder": "Medicine",
-        "items": ["bandage", "salve", "burn ointment", "adrenaline shot"]
+        "items": ["bandage", "salve", "burn ointment"]
       },
       {
         "placeholder": "Tools",
