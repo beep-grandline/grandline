@@ -2087,9 +2087,13 @@ def _all_items():
 
 class DropdownShopView(discord.ui.LayoutView):
     """A boxed shop: image, title, then one dropdown per section. sections: [(placeholder, [item names])]."""
-    def __init__(self, title, image, sections, colour=None, timeout=None):
+    def __init__(self, title, image, sections, colour=None, timeout=None, prices=None):
+        """prices: {item: price} for anything this shop sells at its own price."""
         super().__init__(timeout=timeout)
         self.items = _all_items()
+        for n, price in (prices or {}).items():
+            cat, cat2, _, kw = self.items[n]
+            self.items[n] = (cat, cat2, price, kw)
         box = discord.ui.Container(accent_colour=colour)
         if image:
             box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(image)))
@@ -2119,7 +2123,8 @@ def _shop_view(shop, timeout=None):
     """A shop from data/shops.json."""
     return DropdownShopView(shop["title"], shop.get("image"),
                             [(d["placeholder"], d["items"]) for d in shop["dropdowns"]],
-                            colour=int(shop["colour"].lstrip("#"), 16), timeout=timeout)
+                            colour=int(shop["colour"].lstrip("#"), 16), timeout=timeout,
+                            prices=shop.get("prices"))
 
 
 @bot.tree.command(name="shop", description="Open the shop on your current tile", guild=MY_GUILD)

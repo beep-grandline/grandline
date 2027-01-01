@@ -34,5 +34,18 @@
         "items": ["Eternal Pose: Drum", "Eternal Pose: Nanimonai", "Eternal Pose: Alabasta"]
       }
     ]
+  },
+  "drummedicine": {
+    "name": "Drum Medicine Shop",
+    "title": "# Drum Medicine Shop",
+    "image": "",
+    "colour": "#FFFFFF",
+    "prices": {"bandage": 800, "salve": 1000, "burn ointment": 1000},
+    "dropdowns": [
+      {
+        "placeholder": "Medicine",
+        "items": ["bandage", "salve", "burn ointment"]
+      }
+    ]
   }
 }
