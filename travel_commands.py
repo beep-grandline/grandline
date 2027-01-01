@@ -14,6 +14,7 @@ from discord.ext import tasks
 import db
 import game
 import map_render
+import treasure
 import islands as islands_mod
 from config import GUILD_ID
 from npcs import get_npcs_at
@@ -594,6 +595,9 @@ class MapView(discord.ui.LayoutView):
             await interaction.followup.send(alert, ephemeral=True)
 
         if action == "disembark":
+            found = treasure.search(uid, moved_q, moved_r, ashore=True)
+            if found:
+                await interaction.followup.send(found, ephemeral=True)
             boxes = map_render.get_dialogue(moved_q, moved_r)
             if boxes:
                 dview = DialogueView(uid, boxes)
@@ -680,6 +684,9 @@ class MapView(discord.ui.LayoutView):
             await interaction.followup.send(alert, ephemeral=True)
 
         if not was_on_ship:
+            found = treasure.search(uid, moved_q, moved_r)
+            if found:
+                await interaction.followup.send(found, ephemeral=True)
             boxes = map_render.get_dialogue(moved_q, moved_r)
             if boxes:
                 dview = DialogueView(uid, boxes)

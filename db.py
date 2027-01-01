@@ -56,6 +56,13 @@ def init_db():
             npc_id TEXT PRIMARY KEY
         );
 
+        CREATE TABLE IF NOT EXISTS treasure_tries (
+            player_id TEXT,
+            island    TEXT,
+            day       TEXT,
+            PRIMARY KEY (player_id, island)
+        );
+
         CREATE TABLE IF NOT EXISTS disabled_npcs (
             npc_id TEXT PRIMARY KEY
         );
@@ -960,6 +967,16 @@ def set_log_pose(crew_id, island_name, pose_type="log"):
 
 # ── Full reset ────────────────────────────────────────────────────────────────
 
+def claim_treasure_try(player_id, island, day):
+    """True if this is the player's first try on this island today."""
+    cur = db.execute("""
+        INSERT INTO treasure_tries (player_id, island, day) VALUES (?, ?, ?)
+        ON CONFLICT(player_id, island) DO UPDATE SET day=excluded.day WHERE day != excluded.day
+    """, (player_id, island, day))
+    db.commit()
+    return cur.rowcount > 0
+
+
 def mark_npc_defeated(npc_id):
     db.execute("INSERT OR IGNORE INTO defeated_npcs (npc_id) VALUES (?)", (npc_id,))
     db.commit()
@@ -1028,6 +1045,7 @@ def reset_all():
         DELETE FROM crews;
         DELETE FROM battles;
         DELETE FROM defeated_npcs;
+        DELETE FROM treasure_tries;
     """)
     db.commit()
 
