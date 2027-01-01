@@ -79,5 +79,77 @@
         "items": ["honey", "sugar"]
       }
     ]
+  },
+  "cactusweapons": {
+    "name": "Cactus Weapon Shop",
+    "title": "# Cactus Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["knife", "pistol", "slingshot", "knuckles"]
+      }
+    ]
+  },
+  "nanimonaiweapons": {
+    "name": "Nanimonai Weapon Shop",
+    "title": "# Nanimonai Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["club", "staff", "knife", "slingshot"]
+      }
+    ]
+  },
+  "drumweapons": {
+    "name": "Drum Weapon Shop",
+    "title": "# Drum Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["axe", "hammer", "bow", "rifle"]
+      }
+    ]
+  },
+  "kyukaweapons": {
+    "name": "Kyuka Weapon Shop",
+    "title": "# Kyuka Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["whip", "knuckles", "slingshot", "staff"]
+      }
+    ]
+  },
+  "kenzanweapons": {
+    "name": "Kenzan Weapon Shop",
+    "title": "# Kenzan Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["naginata", "spear", "jitte", "staff"]
+      }
+    ]
+  },
+  "alabastaweapons": {
+    "name": "Alabasta Weapon Shop",
+    "title": "# Alabasta Weapon Shop",
+    "image": "",
+    "colour": "#8C8C8C",
+    "dropdowns": [
+      {
+        "placeholder": "Weapons",
+        "items": ["sword", "scythe", "spear", "pistol", "shotgun", "rifle"]
+      }
+    ]
   }
 }
