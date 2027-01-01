@@ -1238,6 +1238,8 @@ def render_map(uid: str, radius: int = 10, view_radius: int = None,
     island_label_data = []
     if player_on_land:
         for name, pts in island_accum.items():
+            if name.startswith("Unknown"):   # tiny unnamed islets
+                continue
             cx = sum(p[0] for p in pts) / len(pts)
             cy = sum(p[1] for p in pts) / len(pts)
             island_label_data.append((cx, cy, name))
