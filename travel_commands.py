@@ -434,6 +434,7 @@ class MapView(discord.ui.LayoutView):
             sailing = bool(self.auto_task) and not self.auto_task.done()
             auto.label = "Stop" if sailing else "Auto"
             auto.style = discord.ButtonStyle.danger if sailing else discord.ButtonStyle.secondary
+            auto.disabled = not on_ship   # sailing only: greyed out while ashore
 
     async def _board_pressed(self, interaction: discord.Interaction):
         if await _locked(interaction, self.uid):
@@ -487,6 +488,9 @@ class MapView(discord.ui.LayoutView):
         crew = db.get_crew(player["crew_id"])
         if not crew or str(crew["captain_id"]) != uid:
             await interaction.response.send_message("Only the captain can navigate.", ephemeral=True)
+            return
+        if player["following_id"] != "ship":   # e.g. pressed on an older map message
+            await interaction.response.send_message("You need to be on the ship to use Auto.", ephemeral=True)
             return
         self.auto_task = asyncio.create_task(self._auto_loop(interaction, player["crew_id"]))
         self._refresh_buttons()
