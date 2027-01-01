@@ -211,13 +211,27 @@ def _is_marine(member) -> bool:
     return MARINE_ALLEGIANCE in names or bool(names & MARINE_OFFICER_ROLES)
 
 
+def _log_target(crew) -> str:
+    """Where the log points: the next island on the route if the ship is docked at an
+    island (next to or on its land), otherwise the destination it's already set to."""
+    map_render._load_map()
+    names = map_render._cache["island_names"]
+    q, r  = crew["q"] or 0, crew["r"] or 0
+    current = crew["log_pose"] or game.DEFAULT_LOG_POSE
+    docked  = [names.get((q + dq, r + dr)) for dq, dr in [(0, 0), *game.HEX_DIRECTIONS.values()]]
+    # the current destination first, for spots that touch two islands
+    for name in sorted(filter(None, docked), key=lambda n: n.lower() != current.lower()):
+        island = islands_mod.get_island(name)
+        if island and island["next"]:
+            return island["next"]
+    return current
+
+
 def _pose_options(uid: str, crew) -> list:
     """Dropdown options for the compass button: the next island along the
     current log pose chain, plus any Eternal Poses in the player's
     inventory."""
-    current_island = crew["log_pose"] or game.DEFAULT_LOG_POSE
-    island_data    = islands_mod.get_island(current_island)
-    next_island    = (island_data or {}).get("next") or current_island
+    next_island = _log_target(crew)
 
     options = [discord.SelectOption(label=f"Log Pose → {next_island}", value="log")]
 
@@ -237,9 +251,7 @@ def _pose_options(uid: str, crew) -> list:
 def _set_pose(crew, destination: str) -> str:
     """Applies a pose-dropdown selection and returns the confirmation text."""
     if destination == "log":
-        current_island = crew["log_pose"] or game.DEFAULT_LOG_POSE
-        island_data    = islands_mod.get_island(current_island)
-        next_island    = (island_data or {}).get("next") or current_island
+        next_island = _log_target(crew)
         db.set_log_pose(crew["id"], next_island, pose_type="log")
         return "🧭 You are now following the log pose."
 

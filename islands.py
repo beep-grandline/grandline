@@ -57,6 +57,21 @@ def get_island(name: str) -> Optional[dict]:
     return next((v for k, v in _islands.items() if k.lower() == (name or "").lower()), None)
 
 
+def get_routes() -> list:
+    """Every log pose route as a list of island names: start at each island nothing
+    points to, then follow the `next` column in islands.csv."""
+    pointed = {d["next"] for d in _islands.values()}
+    routes  = []
+    for name, d in _islands.items():
+        if not d["next"] or name in pointed:
+            continue
+        route = [name]
+        while _islands.get(route[-1], {}).get("next") and len(route) <= len(_islands):
+            route.append(_islands[route[-1]]["next"])
+        routes.append(route)
+    return routes
+
+
 def get_all() -> dict:
     return _islands
 

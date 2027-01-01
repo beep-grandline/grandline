@@ -19,6 +19,7 @@ import io
 # Configuration scripts
 from config import MY_GUILD, GUILD_ID, GAME_ADMIN, GAME_MOD
 import shops
+import islands as islands_mod
 from fruits import FRUITS, get_fruit_by_id, fruit_autocomplete
 from npcs import load_npcs
 
@@ -2385,6 +2386,16 @@ async def _island_autocomplete(interaction: discord.Interaction, current: str):
             for n in map_render.island_names() if current.lower() in n.lower()][:25]
 
 
+@admin_group.command(name="logs", description="List every log pose route")
+async def admin_logs(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        "\n".join(f"{i}. {' → '.join(route)}" for i, route in enumerate(islands_mod.get_routes(), 1)) or "No routes.",
+        ephemeral=True)
+
+
 @admin_group.command(name="npcs", description="Turn an island's NPCs on and off, or list a player's own NPCs")
 @discord.app_commands.describe(island="Island to list NPCs for", user="Player whose /npcs NPCs to list")
 @discord.app_commands.autocomplete(island=_island_autocomplete)
@@ -2513,6 +2524,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
+        ("/admin logs",         "List every log pose route."),
         ("/admin npcs",         "Turn the NPCs on an island on and off, or list a player's own NPCs."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),
         ("/admin patch",        "Restore a player's crew, Captain and Pirate roles from the database."),
