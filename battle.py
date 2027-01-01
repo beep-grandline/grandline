@@ -857,6 +857,8 @@ def resolve_turn(state, action_a, action_b):
 
 def hp_bar(hp, max_hp, width=12):
     filled = min(width, round((hp / max_hp) * width)) if max_hp > 0 else 0
+    if hp > 0:
+        filled = max(1, filled)   # only empty at exactly 0 HP
     return "█" * max(0, filled) + "░" * (width - max(0, filled))
 
 
