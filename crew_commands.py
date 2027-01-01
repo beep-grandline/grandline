@@ -42,7 +42,7 @@ def _is_url(u):
 
 
 CAPTAIN_ICON = "🏴‍☠️"   # no pirate hat emoji exists; swap for a custom emoji if one is uploaded
-JOB_ICONS    = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
+JOB_ICONS    = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵", "Shipwright": "🔨"}
 NO_JOB_ICON  = "👤"
 
 

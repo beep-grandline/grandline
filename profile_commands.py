@@ -59,7 +59,7 @@ class ProfileModal(discord.ui.Modal, title="Set Your Profile"):
 
 # Marine ranks, highest first. A marine's rank is the first of these roles they have.
 MARINE_RANKS = ["Fleet Admiral", "Admiral", "Vice Admiral", "Rear Admiral", "Commodore", "Commander"]
-JOBS         = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
+JOBS         = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician", "Shipwright"]
 
 
 def _profile_view(member: discord.Member, player_row) -> discord.ui.LayoutView:

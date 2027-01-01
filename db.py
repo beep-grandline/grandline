@@ -931,7 +931,9 @@ def get_battleship(officer_id: str):
 
 def get_ship_hp(crew_id):
     row = db.execute("SELECT ship_hp, ship_max_hp FROM crews WHERE id=?", (crew_id,)).fetchone()
-    return (row["ship_hp"] or 500, row["ship_max_hp"] or 500) if row else (500, 500)
+    if not row:
+        return 500, 500
+    return (500 if row["ship_hp"] is None else row["ship_hp"]), (row["ship_max_hp"] or 500)
 
 def damage_ship(crew_id, amount):
     db.execute("UPDATE crews SET ship_hp = MAX(0, ship_hp - ?) WHERE id=?", (amount, crew_id))

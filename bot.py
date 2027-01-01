@@ -72,6 +72,9 @@ bot.tree.add_command(cookbook_cmd)
 bot.tree.add_command(npcs_cmd)
 from doctor_commands import doctor_group
 bot.tree.add_command(doctor_group)
+
+from shipwright_commands import repair_cmd
+bot.tree.add_command(repair_cmd)
 from marine_commands import marine_group
 bot.tree.add_command(marine_group)
 
@@ -390,7 +393,7 @@ HELP_PAGES = {
 
     "Jobs": {
         "title": "💼 Jobs",
-        "description": "Specialized roles with their own command sets. Use `/help <job>` for details on each.\n\n`Cook` · `Doctor` · `Marine`",
+        "description": "Specialized roles with their own command sets. Use `/help <job>` for details on each.\n\n`Cook` · `Doctor` · `Shipwright` · `Marine`",
         "fields": [],
     },
 
@@ -410,6 +413,14 @@ HELP_PAGES = {
         "fields": [
             ("/doctor bandage @player", "Patch a crewmate up for some HP."),
             ("/doctor heal @player",    "Fully restore a crewmate's HP."),
+        ]
+    },
+
+    "Shipwright": {
+        "title": "🔨 Shipwright",
+        "description": "Shipwrights keep the crew's ship afloat.",
+        "fields": [
+            ("/repair", "Repair your crew's ship. Needs a mallet and uses up nails."),
         ]
     },
 
@@ -435,7 +446,7 @@ HELP_PAGES = {
 
 _HELP_TOPICS = Literal[
     "Starting", "Travel", "Battle", "Flair", "Inventory",
-    "Jobs", "Cook", "Doctor", "Marine", "Devil Fruits"
+    "Jobs", "Cook", "Doctor", "Shipwright", "Marine", "Devil Fruits"
 ]
 
 @bot.tree.command(name="help", description="Help topics", guild=MY_GUILD)
@@ -2756,13 +2767,13 @@ bot.tree.add_command(test_group)
 # ── Role picker ───────────────────────────────────────────────────────────────
 
 ALLEGIANCE_ROLES = ["Pirate", "Marine"]
-JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician"]
+JOB_ROLES        = ["Doctor", "Cook", "Navigator", "Helmsman", "Musician", "Shipwright"]
 GAMES_PING_ROLE  = "game ping"    # server role for "Get pinged for server games"
 SPOILER_ROLE     = "spoilers"     # server role for the One Piece spoiler channel
 NEWS_ROLE        = "op news"      # server role for "Get pinged for One Piece news"
 
 ALLEGIANCE_EMOJI = {"Pirate": "🏴‍☠️", "Marine": "⚓"}
-JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵"}
+JOB_EMOJI        = {"Doctor": "🩺", "Cook": "🍳", "Navigator": "🧭", "Helmsman": "🎡", "Musician": "🎵", "Shipwright": "🔨"}
 
 
 class GameRolesView(discord.ui.LayoutView):
