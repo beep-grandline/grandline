@@ -29,8 +29,8 @@ DIRECTION_LABELS = {
 }
 
 ROLL_MAX           = 12
-ROLL_REGEN_MINUTES = 60   # one roll added per interval
-ROLL_REGEN_AMOUNT  = 1
+ROLL_REGEN_MINUTES = 60   # ROLL_REGEN_AMOUNT rolls added per interval
+ROLL_REGEN_AMOUNT  = 4
 
 # Walk rolls — on-foot stamina, regenerates like ship rolls
 WALK_ROLL_MAX      = 6    # natural regen cap
