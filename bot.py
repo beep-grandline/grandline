@@ -967,8 +967,7 @@ async def gm_teleport(interaction: discord.Interaction, target: discord.Member, 
     db.update_player_position(uid, q, r)
     db.set_following(uid, None)   # detach from ship/captain at new location
     await interaction.response.send_message(
-        f"Teleported **{target.display_name}** to `q={q}, r={r}`. "
-        f"They are now moving independently."
+        f"Teleported **{target.display_name}** to `q={q}, r={r}`."
     )
 
 @gm_group.command(name="moveship", description="Teleport a crew's ship to a hex")
