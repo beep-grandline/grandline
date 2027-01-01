@@ -51,6 +51,10 @@ def _tile_alert(q: int, r: int, uid: str) -> str:
         else:
             lines.append(f"⚠️ **{npc['name']}** is here.")
 
+    from shops import get_shops_at
+    for shop in get_shops_at(q, r):
+        lines.append(f"🛒 **{shop['name']}** is here. Use `/shop` to buy.")
+
     my_crew = player["crew_id"] if player else None
     for p in players:
         if my_crew and p["crew_id"] == my_crew:

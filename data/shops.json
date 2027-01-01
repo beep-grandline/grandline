@@ -1,0 +1,11 @@
+{
+  "milkstand": {
+    "name": "Moda's Milk Stand",
+    "title": "# Moda's Milk Stand",
+    "image": "https://i.postimg.cc/8cXZhQY0/image.png",
+    "colour": "#FFF5D6",
+    "dropdowns": [
+      {"placeholder": "Choose your milk…", "items": ["gallon of milk", "pint of milk", "cup of milk"]}
+    ]
+  }
+}

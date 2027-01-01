@@ -18,6 +18,7 @@ import io
 
 # Configuration scripts
 from config import MY_GUILD, GUILD_ID, GAME_ADMIN, GAME_MOD
+import shops
 from fruits import FRUITS, get_fruit_by_id, fruit_autocomplete
 from npcs import load_npcs
 
@@ -342,6 +343,7 @@ HELP_PAGES = {
         "description": "Navigating the Grand Line.",
         "fields": [
             ("/map",              "View your current area and move — steers the ship if you're aboard (captain only), walks on foot otherwise. 🧭 (captain only) sets the log or eternal pose, 🚶/⛵ steps ashore or reboards, and Auto (captain only) moves one step toward the pose."),
+            ("/shop",             "Open the shop on your current tile."),
             ("On Sea",            "/spyglass — Scout nearby islands and ships."),
         ]
     },
@@ -2052,7 +2054,6 @@ async def admin_dialshop(interaction: discord.Interaction):
     await interaction.response.send_message(view=_dial_view(), ephemeral=True)
 
 
-MILK_ITEMS    = ["gallon of milk", "pint of milk", "cup of milk"]
 SPECIAL_DIALS = ["reject dial"]
 
 
@@ -2076,8 +2077,8 @@ def _all_items():
 
 class DropdownShopView(discord.ui.LayoutView):
     """A boxed shop: image, title, then one dropdown per section. sections: [(placeholder, [item names])]."""
-    def __init__(self, title, image, sections, colour=None):
-        super().__init__(timeout=None)
+    def __init__(self, title, image, sections, colour=None, timeout=None):
+        super().__init__(timeout=timeout)
         self.items = _all_items()
         box = discord.ui.Container(
             discord.ui.MediaGallery(discord.MediaGalleryItem(image)),
@@ -2105,10 +2106,26 @@ class DropdownShopView(discord.ui.LayoutView):
         await _buy_item(interaction, name, price, kw)
 
 
-def _milk_view():
-    return DropdownShopView("# Moda's Milk Stand", "https://i.postimg.cc/8cXZhQY0/image.png",
-                            [("Choose your milk…", [n for n in MILK_ITEMS if n in _all_items()])],
-                            colour=0xFFF5D6)   # cream
+def _shop_view(shop, timeout=None):
+    """A shop from data/shops.json."""
+    return DropdownShopView(shop["title"], shop["image"],
+                            [(d["placeholder"], d["items"]) for d in shop["dropdowns"]],
+                            colour=int(shop["colour"].lstrip("#"), 16), timeout=timeout)
+
+
+@bot.tree.command(name="shop", description="Open the shop on your current tile", guild=MY_GUILD)
+async def shop_cmd(interaction: discord.Interaction):
+    uid = str(interaction.user.id)
+    if not db.get_player(uid):
+        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
+        return
+    found = shops.get_shops_at(*game.get_position(uid))
+    if not found:
+        await interaction.response.send_message("There's no shop on this tile.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    for shop in found:
+        await interaction.followup.send(view=_shop_view(shop, timeout=600), ephemeral=True)
 
 
 def _dial_view():
@@ -2127,7 +2144,7 @@ async def admin_milkstand(interaction: discord.Interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("No permission.", ephemeral=True)
         return
-    await interaction.response.send_message(view=_milk_view(), ephemeral=True)
+    await interaction.response.send_message(view=_shop_view(shops.load_shops()["milkstand"]), ephemeral=True)
 
 
 BACKUP_CHANNEL_ID = 1519738308756901928
