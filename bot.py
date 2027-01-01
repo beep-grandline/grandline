@@ -462,7 +462,7 @@ async def help_command(
             color=0x3a7ebf,
         )
         # Overview: skip individual job pages — they're grouped under Jobs
-        _skip = {"Cook", "Doctor", "Marine"}
+        _skip = {"Cook", "Doctor", "Shipwright", "Marine"}
         for key, page in HELP_PAGES.items():
             if key in _skip:
                 continue
