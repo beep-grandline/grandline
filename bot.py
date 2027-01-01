@@ -401,9 +401,9 @@ HELP_PAGES = {
         "title": "🍳 Cook",
         "description": "Cooks can prepare meals that buff or restore their crew.",
         "fields": [
-            ("/cook serve <dish>",           "Serve a dish to everyone on the ship."),
-            ("/cook feed @player",           "Feed a dish to one person. Only you see it."),
-            ("/cookbook",                    "View your recipes and add, edit or delete them."),
+            ("/cook serve <dish>",           "Serve a dish to your crew. Uses up its ingredients from your inventory."),
+            ("/cook feed @player",           "Feed a dish to one person, using up its ingredients. Only you see it."),
+            ("/cookbook",                    "Your recipes. Mix up to 3 ingredients; cook a dish to find out what it does."),
         ]
     },
 
@@ -2400,6 +2400,15 @@ async def _island_autocomplete(interaction: discord.Interaction, current: str):
             for n in map_render.island_names() if current.lower() in n.lower()][:25]
 
 
+@admin_group.command(name="clearoldrecipes", description="Erase every cookbook recipe from before ingredients existed")
+async def admin_clearoldrecipes(interaction: discord.Interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    gone = db.delete_old_recipes()
+    await interaction.response.send_message(f"Erased {gone} old recipe{'s' if gone != 1 else ''}.", ephemeral=True)
+
+
 @admin_group.command(name="logs", description="List every log pose route")
 async def admin_logs(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2538,6 +2547,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
+        ("/admin clearoldrecipes", "Erase every recipe from before ingredients existed."),
         ("/admin logs",         "List every log pose route."),
         ("/admin npcs",         "Turn the NPCs on an island on and off, or list a player's own NPCs."),
         ("/admin fixcaptain",   "Give the Captain role to crew captains and remove it from everyone else."),

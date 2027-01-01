@@ -143,6 +143,9 @@ def init_db():
         "ALTER TABLE crews   ADD COLUMN ship_name       TEXT DEFAULT NULL",
         "ALTER TABLE crews   ADD COLUMN ship_url        TEXT DEFAULT NULL",
         "ALTER TABLE crews   ADD COLUMN motto           TEXT DEFAULT NULL",
+        "ALTER TABLE players ADD COLUMN meal_buff    TEXT DEFAULT NULL",
+        "ALTER TABLE players ADD COLUMN luck_until   REAL DEFAULT 0",
+        "ALTER TABLE players ADD COLUMN known_mixes  TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN image_ref   TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN moves_json  TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN block_name  TEXT DEFAULT NULL",
@@ -291,6 +294,43 @@ def regen_walk_rolls(natural_cap: int = 4, amount: int = 1):
 def set_hearty_buff(player_id: str, value: int):
     db.execute("UPDATE players SET hearty_buff=? WHERE id=?", (value, str(player_id)))
     db.commit()
+
+
+def set_meal_buff(player_id: str, mults):
+    """Stat multipliers for the next battle, e.g. {"atk": 1.2}; None clears them."""
+    db.execute("UPDATE players SET meal_buff=? WHERE id=?",
+               (json.dumps(mults) if mults else None, str(player_id)))
+    db.commit()
+
+
+def set_luck_until(player_id: str, ts: float):
+    db.execute("UPDATE players SET luck_until=? WHERE id=?", (ts, str(player_id)))
+    db.commit()
+
+
+def get_known_mixes(player_id: str) -> list:
+    """Mixes this cook has made before, so their effect is no longer hidden."""
+    row = db.execute("SELECT known_mixes FROM players WHERE id=?", (str(player_id),)).fetchone()
+    return json.loads(row["known_mixes"]) if row and row["known_mixes"] else []
+
+
+def add_known_mix(player_id: str, mix: list):
+    known = get_known_mixes(player_id)
+    if mix not in known:
+        db.execute("UPDATE players SET known_mixes=? WHERE id=?", (json.dumps(known + [mix]), str(player_id)))
+        db.commit()
+
+
+def delete_old_recipes() -> int:
+    """Erases every recipe from before mixes existed, for all players. Returns how many."""
+    gone = 0
+    for row in db.execute("SELECT id, recipes_json FROM players WHERE recipes_json IS NOT NULL").fetchall():
+        recipes = json.loads(row["recipes_json"])
+        keep    = [r for r in recipes if r.get("mix")]
+        gone   += len(recipes) - len(keep)
+        db.execute("UPDATE players SET recipes_json=? WHERE id=?", (json.dumps(keep), row["id"]))
+    db.commit()
+    return gone
 
 
 def set_recovery_until(player_id: str, ts: float):

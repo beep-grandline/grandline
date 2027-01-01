@@ -6,6 +6,8 @@
 #      bot.tree.add_command(forfeit_cmd)
 # ═══════════════════════════════════════════════════════════════════════════════
 
+import json
+import math
 import uuid
 import discord
 import db
@@ -142,6 +144,12 @@ def _finished_view(state, growth_lines=None, pings=""):
 KNOCKED_OUT = "You're at 0 HP. Heal up before you fight."
 
 
+def _boosted(stat, mult):
+    """stat × mult, rounded away from the original so even +5% of 10 changes something."""
+    value = round(stat * mult, 6)
+    return math.ceil(value) if mult > 1 else max(1, math.floor(value))
+
+
 def _build_fighter_data(player_row, member: discord.Member):
     type1, type2 = get_fighter_types(player_row["fruit_id"] if player_row["fruit_id"] else None)
     moves = db.get_player_moves(str(member.id))
@@ -166,6 +174,14 @@ def _build_fighter_data(player_row, member: discord.Member):
         dfn = round(dfn * game.HEARTY_BUFF_MULT)
         spd = round(spd * game.HEARTY_BUFF_MULT)
         db.set_hearty_buff(str(member.id), 0)
+
+    # meal from a cook — stat boosts for one battle, used up now
+    if player_row["meal_buff"]:
+        mults = json.loads(player_row["meal_buff"])
+        atk = _boosted(atk, mults.get("atk", 1))
+        dfn = _boosted(dfn, mults.get("defense", 1))
+        spd = _boosted(spd, mults.get("spd", 1))
+        db.set_meal_buff(str(member.id), None)
 
     haki = any(r.name.lower() == "haki" for r in getattr(member, "roles", []))
 

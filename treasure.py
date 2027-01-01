@@ -7,6 +7,7 @@
 
 import datetime
 import random
+import time
 import db
 import map_render
 
@@ -14,6 +15,7 @@ STEP_CHANCE     = 0.05
 UNKNOWN_CHANCE  = 0.50
 CHEST_BERRIES   = (500, 3_000)
 BIG_CHEST       = 25_000
+LUCKY_MAX       = 0.75   # best odds a lucky meal can give (it doubles the chance)
 BIG_CHEST_ODDS  = 0.02   # share of finds that are the big chest
 
 
@@ -27,7 +29,10 @@ def search(player_id, q, r, ashore=False):
         return None
     if unknown and not db.claim_treasure_try(player_id, island, datetime.date.today().isoformat()):
         return None
-    if random.random() >= (UNKNOWN_CHANCE if unknown else STEP_CHANCE):
+    chance = UNKNOWN_CHANCE if unknown else STEP_CHANCE
+    if (db.get_player(player_id)["luck_until"] or 0) > time.time():   # lucky meal
+        chance = min(LUCKY_MAX, chance * 2)
+    if random.random() >= chance:
         return None
 
     big    = random.random() < BIG_CHEST_ODDS
