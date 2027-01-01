@@ -171,5 +171,53 @@
         "items": ["spear", "pistol", "shotgun", "rifle", "bow", "slingshot"]
       }
     ]
+  },
+  "medicine": {
+    "name": "Medicine Shop",
+    "title": "# Medicine Shop",
+    "image": "",
+    "colour": "#FFFFFF",
+    "dropdowns": [
+      {
+        "placeholder": "Medicine",
+        "items": ["bandage", "salve", "burn ointment"]
+      }
+    ]
+  },
+  "food": {
+    "name": "Food Shop",
+    "title": "# Food Shop",
+    "image": "",
+    "colour": "#E8A33D",
+    "dropdowns": [
+      {
+        "placeholder": "Meat",
+        "items": ["beef", "chicken", "pork"]
+      },
+      {
+        "placeholder": "Dairy",
+        "items": ["cheese", "butter", "gallon of milk", "pint of milk", "cup of milk"]
+      },
+      {
+        "placeholder": "Grain",
+        "items": ["rice", "flour", "noodles"]
+      },
+      {
+        "placeholder": "Produce",
+        "items": ["tomato", "potato", "tangerine"]
+      },
+      {
+        "placeholder": "Fungus",
+        "items": ["button mushroom"]
+      },
+      {
+        "placeholder": "Seasoning",
+        "items": ["salt", "chili pepper"]
+      },
+      {
+        "placeholder": "Sweet",
+        "items": ["honey", "sugar"]
+      }
+    ]
   }
 }
