@@ -641,7 +641,7 @@ class JoinRequestView(discord.ui.LayoutView):
             return
         self.stop()
         if accepted:
-            db.set_player_crew(str(self.applicant.id), self.crew_id)
+            game.join_crew(str(self.applicant.id), self.crew_id)
             role = interaction.guild.get_role(int(self.crew_id))
             if role:
                 await self.applicant.add_roles(role)
@@ -734,7 +734,7 @@ async def leave_cmd(interaction: discord.Interaction, confirm: str):
     role      = interaction.guild.get_role(int(player["crew_id"]))
     if role and role in interaction.user.roles:
         await interaction.user.remove_roles(role)
-    db.set_player_crew(uid, None)
+    game.leave_crew(uid)
     await interaction.response.send_message(
         f"{interaction.user.mention} has left **{crew_name}**."
     )
@@ -1193,6 +1193,8 @@ async def gm_disband(interaction: discord.Interaction, name: str):
     captain = interaction.guild.get_member(int(crew["captain_id"])) if crew["captain_id"] else None
     if captain_role and captain and captain_role in captain.roles:
         await captain.remove_roles(captain_role)
+    for p in db.get_crew_members(crew["id"]):
+        game.leave_crew(p["id"])
     db.delete_crew(crew["id"])
     banners.delete_crew_images(crew["id"], crew["jolly_roger_url"])
     invalidate_flag_cache(crew["jolly_roger_url"])

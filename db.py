@@ -150,6 +150,11 @@ def init_db():
         "ALTER TABLE custom_npcs ADD COLUMN moves_json  TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN block_name  TEXT DEFAULT NULL",
         "ALTER TABLE custom_npcs ADD COLUMN dodge_name  TEXT DEFAULT NULL",
+        # anyone still following a captain from a crew they left follows their current one
+        """UPDATE players SET following_id = (SELECT captain_id FROM crews WHERE crews.id = players.crew_id)
+           WHERE captured_by IS NULL AND following_id IS NOT NULL AND following_id != 'ship'
+             AND id NOT IN (SELECT captain_id FROM crews WHERE captain_id IS NOT NULL)
+             AND crew_id IN (SELECT id FROM crews WHERE captain_id IS NOT NULL)""",
     ]:
         try:
             db.execute(sql)

@@ -121,6 +121,29 @@ IMPEL_DOWN_R = 0
 
 # ── Position resolver ─────────────────────────────────────────────────────────
 
+# ── Joining and leaving crews ─────────────────────────────────────────────────
+
+def join_crew(player_id, crew_id):
+    """Put a player in a crew and have them move with its captain: aboard the ship if
+    that's where the captain is, otherwise following the captain on foot."""
+    db.set_player_crew(player_id, crew_id)
+    if db.get_player(player_id)["captured_by"]:
+        return   # prisoners stay with the marine who caught them
+    captain_id = db.get_crew(crew_id)["captain_id"]
+    captain    = db.get_player(captain_id)
+    ashore     = captain and captain["following_id"] != "ship"
+    db.set_following(player_id, captain_id if ashore else "ship")
+
+
+def leave_crew(player_id):
+    """Take a player out of their crew. They stay where they are and follow nobody."""
+    q, r = get_position(player_id)
+    db.set_player_crew(player_id, None)
+    if not db.get_player(player_id)["captured_by"]:
+        db.update_player_position(player_id, q, r)
+        db.set_following(player_id, None)
+
+
 # ── Starting points ───────────────────────────────────────────────────────────
 
 # The first island of each log pose route. New crews start at sea near one of them.
