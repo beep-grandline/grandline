@@ -238,10 +238,14 @@ def _pose_options(uid: str, crew) -> list:
 
     items = db.get_inventory(uid)
     for item in items:
-        kws = item.get("keywords", [])
-        if "Eternal Pose" not in item.get("name", "") and not any(k.lower() == "eternal" for k in kws):
+        kws  = item.get("keywords", [])
+        name = item.get("name", "")
+        if name.lower().startswith("eternal pose: "):   # the items.csv ones, e.g. "Eternal Pose: Drum"
+            dest = name[len("eternal pose: "):]
+        elif "Eternal Pose" in name or any(k.lower() == "eternal" for k in kws):
+            dest = next((k for k in kws if k.lower() != "eternal"), None)
+        else:
             continue
-        dest = next((k for k in kws if k.lower() != "eternal"), None)
         if not dest:
             continue
         options.append(discord.SelectOption(label=f"Eternal Pose → {dest}", value=f"eternal:{dest}"))
