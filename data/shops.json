@@ -44,9 +44,9 @@
       }
     ]
   },
-  "kyukagrocery": {
-    "name": "Kyuka Grocery Store",
-    "title": "# Kyuka Grocery Store",
+  "kyukamarket": {
+    "name": "Kyuka Market",
+    "title": "# Kyuka Market",
     "image": "",
     "colour": "#E8A33D",
     "dropdowns": [
