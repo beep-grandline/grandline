@@ -13,6 +13,7 @@ import discord
 from discord.ext import tasks
 import db
 import game
+import map_faces
 import map_render
 import treasure
 import islands as islands_mod
@@ -333,8 +334,9 @@ class MapView(discord.ui.LayoutView):
     every press.
     """
 
-    def __init__(self, uid: str, show_topography: bool, show_roll: bool):
+    def __init__(self, uid: str, show_topography: bool, show_roll: bool, guild=None):
         super().__init__(timeout=300)
+        self.guild           = guild
         self.uid             = uid
         self.show_topography = show_topography
         self.show_roll       = show_roll
@@ -615,12 +617,13 @@ class MapView(discord.ui.LayoutView):
         await interaction.response.edit_message(attachments=[await self._render_file()], view=self)
 
     async def _render_file(self):
-        loop = asyncio.get_event_loop()
-        buf  = await loop.run_in_executor(
+        loop  = asyncio.get_event_loop()
+        faces = await map_faces.faces_near(self.uid, self.guild, MAP_VIEW_RADIUS)
+        buf   = await loop.run_in_executor(
             None, lambda: map_render.render_map(
                 self.uid, MAP_COLLECT_RADIUS, MAP_VIEW_RADIUS,
                 self.show_topography, self.show_roll, self.show_topography,
-                heading=self.heading,
+                heading=self.heading, faces=faces,
             )
         )
         return discord.File(buf, filename="map.png")
@@ -715,10 +718,12 @@ async def map_cmd(interaction: discord.Interaction):
     show_roll       = is_captain or is_helmsman
 
     await interaction.response.defer(ephemeral=True)
-    loop = asyncio.get_event_loop()
-    buf  = await loop.run_in_executor(
+    loop  = asyncio.get_event_loop()
+    faces = await map_faces.faces_near(uid, interaction.guild, MAP_VIEW_RADIUS)
+    buf   = await loop.run_in_executor(
         None, lambda: map_render.render_map(
-            uid, MAP_COLLECT_RADIUS, MAP_VIEW_RADIUS, show_topography, show_roll, show_topography
+            uid, MAP_COLLECT_RADIUS, MAP_VIEW_RADIUS, show_topography, show_roll, show_topography,
+            faces=faces,
         )
     )
     if not buf:
@@ -727,7 +732,7 @@ async def map_cmd(interaction: discord.Interaction):
         )
         return
 
-    view = MapView(uid=uid, show_topography=show_topography, show_roll=show_roll)
+    view = MapView(uid=uid, show_topography=show_topography, show_roll=show_roll, guild=interaction.guild)
     view.set_status(_map_status_text(player, crew))
     file = discord.File(buf, filename="map.png")
     await interaction.followup.send(file=file, view=view, ephemeral=True)

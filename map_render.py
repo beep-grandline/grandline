@@ -143,6 +143,7 @@ CALM_BELT_COLOR = (1.0, 1.0, 1.0, 0.38)
 SHIP_ROTATION  = 3  # 3 × 90° CCW = 270° CCW = 90° clockwise
 # SHIP_ICON_SIZE = 28   # display size in pixels — tweak to taste
 # SHIP_ICON_SIZE = 28 / 3   # downsized 3x for the compact map component
+FACE_SIZE      = 20   # width of a player's round picture on land
 SHIP_ICON_SIZE = 28 / 3 * 1.5   # ...then back up 1.5x = 14
 
 # Angle (degrees, standard math convention: 0° = east/+x, CCW positive) each
@@ -1002,12 +1003,33 @@ def _draw_topography(ax, islands):
         )
 
 
+def _draw_faces(ax, faces):
+    """Profile pictures of players on land. Players sharing a tile are spread in a ring."""
+    tiles = {}
+    for q, r, picture, me in faces:
+        tiles.setdefault((q, r), []).append((picture, me))
+    for (q, r), here in tiles.items():
+        cx, cy = _hex_to_pixel(q, r)
+        spread = 0 if len(here) == 1 else 0.26 * math.dist(_hex_to_pixel(0, 0), _hex_to_pixel(1, 0))
+        for i, (picture, me) in enumerate(here):
+            angle = 2 * math.pi * i / len(here)
+            x, y  = cx + spread * math.cos(angle), cy + spread * math.sin(angle)
+            if picture is None:
+                ax.plot(x, y, "o", color=PLAYER_COLOR if me else "#b0b0b0", markersize=10,
+                        markeredgecolor="#000", markeredgewidth=0.8, zorder=7)
+                continue
+            size = FACE_SIZE if len(here) == 1 else FACE_SIZE * 0.7
+            oi = OffsetImage(np.asarray(picture), zoom=size / picture.width)
+            oi.image.axes = ax
+            ax.add_artist(AnnotationBbox(oi, (x, y), frameon=False, pad=0, zorder=7))
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def render_map(uid: str, radius: int = 10, view_radius: int = None,
                show_topography: bool = False,
                show_roll: bool = False, show_whirlpools: bool = False,
-               heading: str = "f"):
+               heading: str = "f", faces: list = None):
     """
     Render a viewport map centred on the player's position.
 
@@ -1034,6 +1056,7 @@ def render_map(uid: str, radius: int = 10, view_radius: int = None,
                       (gate to Navigator in the caller).
     show_roll:        highlights reachable ocean hexes within move_range,
                        plus wind-boosted tiles (gate to captain/helmsman).
+    faces:       players on land, from map_faces.faces_near().
     show_whirlpools:   draw whirlpool tiles (gate to Navigator).
     Returns a BytesIO PNG buffer, or None if the player isn't registered.
     """
@@ -1415,12 +1438,12 @@ def render_map(uid: str, radius: int = 10, view_radius: int = None,
     # present rather than crashing the render.
     _draw_building_glyphs(ax, building_glyph_data)
 
-    if player_on_land:
+    if player_on_land and not faces:
         ax.plot(px, py, "o",
                 color=PLAYER_COLOR, markersize=10,
                 markeredgecolor="#000", markeredgewidth=0.8,
                 zorder=5)
-    else:
+    elif not player_on_land:
         icon = _get_ship_icon(heading)
         if icon is not None:
             oi = OffsetImage(icon, zoom=SHIP_ICON_SIZE / max(icon.shape[:2]))
@@ -1464,6 +1487,8 @@ def render_map(uid: str, radius: int = 10, view_radius: int = None,
                     color="#b0b0b0", markersize=12,
                     markeredgecolor="#000", markeredgewidth=0.8,
                     zorder=4)
+
+    _draw_faces(ax, faces or [])
 
     ax.set_xlim(px - margin, px + margin)
     ax.set_ylim(py - margin, py + margin)
