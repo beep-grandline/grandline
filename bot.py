@@ -2080,11 +2080,10 @@ class DropdownShopView(discord.ui.LayoutView):
     def __init__(self, title, image, sections, colour=None, timeout=None):
         super().__init__(timeout=timeout)
         self.items = _all_items()
-        box = discord.ui.Container(
-            discord.ui.MediaGallery(discord.MediaGalleryItem(image)),
-            discord.ui.TextDisplay(title),
-            accent_colour=colour,
-        )
+        box = discord.ui.Container(accent_colour=colour)
+        if image:
+            box.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(image)))
+        box.add_item(discord.ui.TextDisplay(title))
         for placeholder, names in sections:
             options = []
             for n in names:
@@ -2108,7 +2107,7 @@ class DropdownShopView(discord.ui.LayoutView):
 
 def _shop_view(shop, timeout=None):
     """A shop from data/shops.json."""
-    return DropdownShopView(shop["title"], shop["image"],
+    return DropdownShopView(shop["title"], shop.get("image"),
                             [(d["placeholder"], d["items"]) for d in shop["dropdowns"]],
                             colour=int(shop["colour"].lstrip("#"), 16), timeout=timeout)
 

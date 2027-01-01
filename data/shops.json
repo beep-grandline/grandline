@@ -5,7 +5,30 @@
     "image": "https://i.postimg.cc/8cXZhQY0/image.png",
     "colour": "#FFF5D6",
     "dropdowns": [
-      {"placeholder": "Choose your milk…", "items": ["gallon of milk", "pint of milk", "cup of milk"]}
+      {
+        "placeholder": "Choose your milk…",
+        "items": ["gallon of milk", "pint of milk", "cup of milk"]
+      }
+    ]
+  },
+  "kyuka": {
+    "name": "Kyuka General Store",
+    "title": "# Kyuka General Store",
+    "image": "",
+    "colour": "#2E8B57",
+    "dropdowns": [
+      {
+        "placeholder": "Medicine",
+        "items": ["bandage", "salve", "burn ointment", "adrenaline shot"]
+      },
+      {
+        "placeholder": "Tools",
+        "items": ["mallet", "nails"]
+      },
+      {
+        "placeholder": "Food",
+        "items": ["Hatchan's Takoyaki"]
+      }
     ]
   }
 }
