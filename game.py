@@ -121,6 +121,41 @@ IMPEL_DOWN_R = 0
 
 # ── Position resolver ─────────────────────────────────────────────────────────
 
+# ── Starting points ───────────────────────────────────────────────────────────
+
+# The first island of each log pose route. New crews start at sea near one of them.
+START_ISLANDS  = ["Drum", "Cactus Island", "Kyuka", "Nanimonai", "Little Garden"]
+START_DISTANCE = (5, 9)   # moves from the nearest shore; auto aims for the center, so it can take a few more
+
+
+def random_start():
+    """(island, q, r): an open sea tile within START_DISTANCE moves of a random starting island."""
+    import map_render   # lazy import avoids circular load
+    map_render._load_map()
+    island = _random.choice(START_ISLANDS)
+    land   = {t for t, name in map_render._cache["island_names"].items() if name == island}
+    steps  = list(HEX_DIRECTIONS.values())
+    near   = lambda tiles: {(q + dq, r + dr) for q, r in tiles for dq, dr in steps if is_passable(q + dq, r + dr)}
+    ring, seen, spots = near(land), set(land), []   # ring: tiles this many moves from the shore
+    for moves in range(START_DISTANCE[1] + 1):
+        if moves >= START_DISTANCE[0]:
+            spots += ring
+        seen |= ring
+        ring  = near(ring) - seen
+    pools = get_whirlpools()
+    q, r  = _random.choice(sorted(t for t in spots if t not in pools))
+    return island, q, r
+
+
+def start_crew(crew_id, island, q, r):
+    """Put a crew's ship at a starting point with everyone aboard and the log set to its island."""
+    db.move_crew(crew_id, q, r)
+    db.set_log_pose(crew_id, island)
+    for p in db.get_crew_members(crew_id):
+        if not p["captured_by"]:
+            db.set_following(p["id"], "ship")
+
+
 def get_position(player_id, _depth=0):
     """
     Returns (q, r) for a player based on their following_id:

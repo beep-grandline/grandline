@@ -1158,12 +1158,15 @@ async def gm_crew(interaction: discord.Interaction, name: str, captain: discord.
             
     db.upsert_crew(str(role.id), name, captain_id=str(captain.id))
     db.set_player_crew(str(captain.id), str(role.id))
+    island, q, r = game.random_start()
+    game.start_crew(str(role.id), island, q, r)
     await captain.add_roles(role)
     captain_role = _captain_role(interaction.guild)
     if captain_role:
         await captain.add_roles(captain_role)
     await interaction.followup.send(
-        f"Crew **{name}** created with color `#{color}`! Captain: {captain.mention}"
+        f"Crew **{name}** created with color `#{color}`! Captain: {captain.mention}\n"
+        f"Their ship starts near **{island}**."
     )
 
 
@@ -1277,6 +1280,7 @@ async def gm_register(interaction: discord.Interaction, target: discord.Member):
         )
         return
     db.upsert_player(uid, target.name)
+    db.update_player_position(uid, *game.random_start()[1:])
     await interaction.response.send_message(
         f"Registered **{target.display_name}** into the game."
     )
@@ -2400,6 +2404,46 @@ async def _island_autocomplete(interaction: discord.Interaction, current: str):
             for n in map_render.island_names() if current.lower() in n.lower()][:25]
 
 
+class ResetShipView(discord.ui.View):
+    """Approve or cancel sending a crew's ship to a starting point."""
+    def __init__(self, crew_row, start):
+        super().__init__(timeout=60)
+        self.crew_row = crew_row
+        self.start    = start
+
+    @discord.ui.button(label="Approve", style=discord.ButtonStyle.danger)
+    async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        island, q, r = self.start
+        game.start_crew(self.crew_row["id"], island, q, r)
+        await interaction.response.edit_message(
+            content=f"**{self.crew_row['name']}**'s ship is now at `q={q}, r={r}`, near **{island}**.", view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.stop()
+        await interaction.response.edit_message(content="Cancelled. The ship hasn't moved.", view=None)
+
+
+@admin_group.command(name="resetship", description="Send a crew's ship back to a random starting point")
+@discord.app_commands.describe(crew="Crew name")
+@discord.app_commands.autocomplete(crew=_crew_name_autocomplete)
+async def admin_resetship(interaction: discord.Interaction, crew: str):
+    if not is_admin(interaction):
+        await interaction.response.send_message("No permission.", ephemeral=True)
+        return
+    crew_row = db.get_crew(crew) or db.get_crew_by_name(crew)
+    if not crew_row:
+        await interaction.response.send_message("Crew not found.", ephemeral=True)
+        return
+    start = game.random_start()
+    await interaction.response.send_message(
+        f"Move **{crew_row['name']}**'s ship from `q={crew_row['q']}, r={crew_row['r']}` to "
+        f"`q={start[1]}, r={start[2]}`, near **{start[0]}**?\n"
+        "Everyone in the crew goes back aboard, and their log pose will point to that island.",
+        view=ResetShipView(crew_row, start), ephemeral=True)
+
+
 @admin_group.command(name="clearoldrecipes", description="Erase every cookbook recipe from before ingredients existed")
 async def admin_clearoldrecipes(interaction: discord.Interaction):
     if not is_admin(interaction):
@@ -2547,6 +2591,7 @@ async def admin_help(interaction: discord.Interaction):
         ("/admin legacymoves",  "List moves that can't be recalculated (missing keyword metadata)."),
         ("/admin players",      "Show all players, or every field for one player."),
         ("/admin backup",       "Post a backup of the database and crew images to the backup channel."),
+        ("/admin resetship",      "Send a crew's ship to a random starting point, after you approve it."),
         ("/admin clearoldrecipes", "Erase every recipe from before ingredients existed."),
         ("/admin logs",         "List every log pose route."),
         ("/admin npcs",         "Turn the NPCs on an island on and off, or list a player's own NPCs."),
@@ -2976,6 +3021,8 @@ async def _assign_allegiance(interaction: discord.Interaction, role_name: str):
     await interaction.user.add_roles(role)
     # registering an allegiance enters the player into the game
     db.upsert_player(str(interaction.user.id), interaction.user.name)
+    if not registered:
+        db.update_player_position(str(interaction.user.id), *game.random_start()[1:])
     await interaction.response.send_message(
         f"You are now a **{role_name}**! Welcome to the Grand Line.", ephemeral=True
     )
