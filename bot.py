@@ -411,8 +411,7 @@ HELP_PAGES = {
         "title": "⚕️ Doctor",
         "description": "Doctors can patch up crewmates mid-adventure.",
         "fields": [
-            ("/doctor bandage @player", "Patch a crewmate up for some HP."),
-            ("/doctor heal @player",    "Fully restore a crewmate's HP."),
+            ("/doctor treat @player", "Heal someone using medicine from your inventory. At 0 HP they need an adrenaline shot, a bandage and a salve; up to half HP, a bandage; above half, a salve."),
         ]
     },
 

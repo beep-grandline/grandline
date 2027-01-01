@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-#  doctor_commands.py  ·  /doctor bandage, heal — crew medical care
+#  doctor_commands.py  ·  /doctor treat — crew medical care, uses up medicine
 #  Add to bot.py:
 #      from doctor_commands import doctor_group
 #      bot.tree.add_command(doctor_group)
@@ -9,12 +9,20 @@ import discord
 import db
 from config import GUILD_ID
 
-BANDAGE_FRACTION = 0.50   # +50% of max HP
-DOCTOR_COLOR     = 0x4fb0c6
+BANDAGE_FRACTION = 0.40   # share of max HP a bandage restores
 
 
 def _is_doctor(member: discord.Member) -> bool:
     return any(role.name.lower() == "doctor" for role in getattr(member, "roles", []))
+
+
+def _treatment(hp, max_hp):
+    """(medicine used up, HP restored) for someone in this condition."""
+    if hp <= 0:                 # knocked out: needs everything
+        return ["adrenaline shot", "bandage", "salve"], max_hp
+    if hp <= max_hp / 2:        # badly hurt
+        return ["bandage"], round(max_hp * BANDAGE_FRACTION)
+    return ["salve"], max_hp    # lightly hurt
 
 
 doctor_group = discord.app_commands.Group(
@@ -24,53 +32,34 @@ doctor_group = discord.app_commands.Group(
 )
 
 
-async def _treat(interaction: discord.Interaction, target: discord.Member,
-                 amount: int, verb: str):
-    """Shared handler for bandage/heal. `amount` is HP to restore."""
-    uid = str(interaction.user.id)
-    if not db.get_player(uid):
-        await interaction.response.send_message("Register first — pick your allegiance from the role picker.", ephemeral=True)
-        return
-    if not _is_doctor(interaction.user):
-        await interaction.response.send_message("Only a **Doctor** can do that.", ephemeral=True)
-        return
-
-    tid = str(target.id)
-    if not db.get_player(tid):
-        await interaction.response.send_message(
-            f"{target.display_name} isn't registered yet.", ephemeral=True
-        )
-        return
-
+@doctor_group.command(name="treat", description="Heal someone with the medicine their condition needs")
+@discord.app_commands.describe(target="Who to treat")
+async def doctor_treat(interaction: discord.Interaction, target: discord.Member):
+    uid, tid = str(interaction.user.id), str(target.id)
     hp, max_hp = db.get_player_hp(tid)
-    if hp >= max_hp:
-        await interaction.response.send_message(
-            f"{target.display_name} is already at full HP.", ephemeral=True
-        )
+    needed, amount = _treatment(hp, max_hp)
+    have    = {i["name"].lower() for i in db.get_inventory(uid)}
+    missing = [m for m in needed if m not in have]
+    error   = None
+    if not db.get_player(uid):
+        error = "Register first — pick your allegiance from the role picker."
+    elif not _is_doctor(interaction.user):
+        error = "Only a **Doctor** can do that."
+    elif not db.get_player(tid):
+        error = f"{target.display_name} isn't registered yet."
+    elif db.get_battle_by_player(tid):
+        error = f"{target.display_name} is in a battle. Treat them once it's over."
+    elif hp >= max_hp:
+        error = f"{target.display_name} is already at full HP."
+    elif missing:
+        error = (f"{target.display_name} is at {hp}/{max_hp} HP and needs: **{', '.join(needed)}**.\n"
+                 f"You're missing: **{', '.join(missing)}**.")
+    if error:
+        await interaction.response.send_message(error, ephemeral=True)
         return
 
-    new_hp, max_hp, healed = db.heal_player(tid, amount)
+    for medicine in needed:
+        db.remove_inventory_item(uid, medicine)
+    new_hp, max_hp, _ = db.heal_player(tid, amount)
     await interaction.response.send_message(
-        f"{interaction.user.mention} {verb} {target.mention} ({new_hp}/{max_hp} HP)"
-    )
-
-
-@doctor_group.command(name="bandage", description="Patch a crewmate up for some HP")
-@discord.app_commands.describe(target="Who to treat")
-async def doctor_bandage(interaction: discord.Interaction, target: discord.Member):
-    try:
-        _, max_hp = db.get_player_hp(str(target.id))
-        amount    = max(1, round(max_hp * BANDAGE_FRACTION))
-        await _treat(interaction, target, amount, "bandages")
-    except discord.NotFound:
-        pass
-
-
-@doctor_group.command(name="heal", description="Fully restore a crewmate's HP")
-@discord.app_commands.describe(target="Who to treat")
-async def doctor_heal(interaction: discord.Interaction, target: discord.Member):
-    try:
-        _, max_hp = db.get_player_hp(str(target.id))
-        await _treat(interaction, target, max_hp, "fully heals")
-    except discord.NotFound:
-        pass
+        f"🩺 {interaction.user.mention} treated {target.mention} with {', '.join(needed)} ({new_hp}/{max_hp} HP)")
