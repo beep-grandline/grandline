@@ -33,8 +33,8 @@ ROLL_REGEN_MINUTES = 60   # one roll added per interval
 ROLL_REGEN_AMOUNT  = 1
 
 # Walk rolls — on-foot stamina, regenerates like ship rolls
-WALK_ROLL_MAX      = 4    # natural regen cap
-WALK_ROLL_OVERFILL = 8    # hard cap with stamina meals
+WALK_ROLL_MAX      = 6    # natural regen cap
+WALK_ROLL_OVERFILL = 10   # hard cap with stamina meals
 STAMINA_MEAL_ROLLS = 4    # walk rolls granted by a stamina meal
 
 # Meal effects

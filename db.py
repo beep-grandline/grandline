@@ -121,7 +121,7 @@ def init_db():
         "ALTER TABLE players ADD COLUMN atk          INTEGER DEFAULT 10",
         "ALTER TABLE players ADD COLUMN defense      INTEGER DEFAULT 10",
         "ALTER TABLE players ADD COLUMN spd          INTEGER DEFAULT 10",
-        "ALTER TABLE players ADD COLUMN walk_roll    INTEGER DEFAULT 4",
+        "ALTER TABLE players ADD COLUMN walk_roll    INTEGER DEFAULT 6",
         "ALTER TABLE players ADD COLUMN hearty_buff  INTEGER DEFAULT 0",
         "ALTER TABLE players ADD COLUMN recovery_until REAL  DEFAULT 0",
         "ALTER TABLE players ADD COLUMN recipes_json TEXT",
@@ -219,7 +219,7 @@ def get_all_players():
 
 def upsert_player(player_id, name):
     db.execute(
-        "INSERT OR IGNORE INTO players (id, name) VALUES (?, ?)",
+        "INSERT OR IGNORE INTO players (id, name, walk_roll) VALUES (?, ?, 6)",
         (player_id, name)
     )
     db.commit()
@@ -265,7 +265,7 @@ def heal_player(player_id: str, amount: int) -> tuple:
 
 def spend_walk_roll(player_id: str, amount: int = 1):
     db.execute(
-        "UPDATE players SET walk_roll = MAX(0, COALESCE(walk_roll, 4) - ?) WHERE id=?",
+        "UPDATE players SET walk_roll = MAX(0, COALESCE(walk_roll, 6) - ?) WHERE id=?",
         (amount, str(player_id))
     )
     db.commit()
@@ -274,18 +274,18 @@ def spend_walk_roll(player_id: str, amount: int = 1):
 def add_walk_rolls(player_id: str, amount: int, cap: int):
     """Add walk rolls up to cap (stamina meals may overfill past the natural cap)."""
     db.execute(
-        "UPDATE players SET walk_roll = MIN(?, COALESCE(walk_roll, 4) + ?) WHERE id=?",
+        "UPDATE players SET walk_roll = MIN(?, COALESCE(walk_roll, 6) + ?) WHERE id=?",
         (cap, amount, str(player_id))
     )
     db.commit()
 
 
-def regen_walk_rolls(natural_cap: int = 4, amount: int = 1):
+def regen_walk_rolls(natural_cap: int = 6, amount: int = 1):
     """Hourly: +1 walk roll for everyone under the natural cap.
     Overfilled players (above cap, from stamina meals) are left alone."""
     db.execute(
-        "UPDATE players SET walk_roll = COALESCE(walk_roll, 4) + ? "
-        "WHERE COALESCE(walk_roll, 4) < ?",
+        "UPDATE players SET walk_roll = COALESCE(walk_roll, 6) + ? "
+        "WHERE COALESCE(walk_roll, 6) < ?",
         (amount, natural_cap)
     )
     db.commit()
